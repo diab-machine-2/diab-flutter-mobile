@@ -2,11 +2,13 @@ import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:medical/res/R.dart';
+import 'package:medical/src/app.dart' show navigatorKey;
 import 'package:medical/src/app_setting/app_setting.dart';
 import 'package:medical/src/app_setting/branchio_link_config.dart';
 import 'package:medical/src/app_setting/deep_link_config.dart';
 import 'package:medical/src/app_setting/firebase_remote_config.dart';
 import 'package:medical/src/bloc/nipro/nipro_bloc.dart';
+import 'package:medical/src/chc/chc_link_handler.dart';
 import 'package:medical/src/modal/user/user_model.dart';
 import 'package:medical/src/model/service/docosan_client.dart';
 import 'package:medical/src/repo/login/login_client.dart';
@@ -46,6 +48,7 @@ class _FlashScreenControllerState extends State<FlashScreenController> {
   void _initStateAsync() async {
     // Setup deeplink handlers
     BranchioLinkConfig.instance.setUpHandleDeepLink();
+    _setUpChcLink();
     // await DynamicLinkConfig.instance.setUpHandleDeepLink();
 
     // Initialize app configurations
@@ -55,6 +58,23 @@ class _FlashScreenControllerState extends State<FlashScreenController> {
 
     // Continue with normal app initialization
     await getData(context);
+  }
+
+  /// Link CHC (T-332): token định danh người dùng nên mở được cả khi chưa đăng nhập.
+  void _setUpChcLink() {
+    final handler = ChcLinkHandler.instance;
+    handler.isReady =
+        () => navigatorKey.currentState != null && AppSettings.splashScreenInitDone;
+    handler.open = (link) {
+      final nav = navigatorKey.currentState;
+      if (handler.isPageOpen) {
+        // Đã có màn CHC: thay bằng link mới, không chồng màn.
+        nav?.pushReplacementNamed(NavigatorName.chc_booking, arguments: link);
+      } else {
+        nav?.pushNamed(NavigatorName.chc_booking, arguments: link);
+      }
+    };
+    handler.start();
   }
 
   void _getCountryCode() async {
@@ -115,6 +135,8 @@ class _FlashScreenControllerState extends State<FlashScreenController> {
 
   Future<void> getData(BuildContext context) async {
     final String? sharedCode = await DeepLinkConfig.instance.getInitLink();
+    // Cold start từ link CHC: mở sau khi splash điều hướng xong.
+    ChcLinkHandler.instance.openPendingWhenReady();
     try {
       await FirebaseRemoteSetting.instance.init();
     } catch (e, s) {

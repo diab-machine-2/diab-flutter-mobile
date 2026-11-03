@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/services.dart' show PlatformException;
 import 'package:medical/src/app_setting/dynamic_link_config.dart';
+import 'package:medical/src/chc/chc_link_handler.dart';
 import 'package:app_links/app_links.dart';
 
 class DeepLinkConfig {
@@ -45,6 +46,10 @@ class DeepLinkConfig {
     try {
       final Uri? initialUri = await _appLinks.getInitialLink();
       if (initialUri == null) return null;
+      // Link CHC (T-332): xếp hàng mở màn CHC, không coi là mã chia sẻ.
+      if (ChcLinkHandler.instance.handleUri(initialUri, coldStart: true)) {
+        return null;
+      }
       String initialLink = initialUri.toString();
       bool haveMeetLink = _tryCaptureMeetLink(initialLink);
       if (haveMeetLink) return null;
