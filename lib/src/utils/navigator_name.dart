@@ -189,6 +189,9 @@ class NavigatorName {
   static const String cancellation_refund_policy =
       '/cancellation_refund_policy';
 
+  // CHC revamp (T-332): đặt/đổi lịch khám sức khỏe doanh nghiệp theo link token
+  static const String chc_booking = '/chc/booking';
+
   // BCB Bundle Campaign
   static const String bcb_select_partner = '/bcb-campaign/select-partner';
   static const String bcb_form = '/bcb-campaign/form';
