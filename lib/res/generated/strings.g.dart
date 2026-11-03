@@ -1893,4 +1893,5 @@ class Strings {
   String get benefit_voucher_expired => 'benefit_voucher_expired';
   String get please_select_package_before_leaving => 'please_select_package_before_leaving';
   String get chc_booking_title => 'chc_booking_title';
+  String get chc_load_error => 'chc_load_error';
 }

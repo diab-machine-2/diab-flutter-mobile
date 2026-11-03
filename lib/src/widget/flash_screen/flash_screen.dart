@@ -65,8 +65,15 @@ class _FlashScreenControllerState extends State<FlashScreenController> {
     final handler = ChcLinkHandler.instance;
     handler.isReady =
         () => navigatorKey.currentState != null && AppSettings.splashScreenInitDone;
-    handler.open = (link) => navigatorKey.currentState
-        ?.pushNamed(NavigatorName.chc_booking, arguments: link);
+    handler.open = (link) {
+      final nav = navigatorKey.currentState;
+      if (handler.isPageOpen) {
+        // Đã có màn CHC: thay bằng link mới, không chồng màn.
+        nav?.pushReplacementNamed(NavigatorName.chc_booking, arguments: link);
+      } else {
+        nav?.pushNamed(NavigatorName.chc_booking, arguments: link);
+      }
+    };
     handler.start();
   }
 

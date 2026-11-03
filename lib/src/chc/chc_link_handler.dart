@@ -24,6 +24,18 @@ class ChcLinkHandler {
   @visibleForTesting
   Duration settleDelay = const Duration(milliseconds: 600);
 
+  /// Chu kỳ kiểm tra app đã sẵn sàng và thời gian chờ tối đa (khởi động chậm,
+  /// mạng yếu...). Hết hạn mới bỏ link, tránh rơi link âm thầm.
+  @visibleForTesting
+  Duration pollInterval = const Duration(milliseconds: 200);
+  @visibleForTesting
+  Duration maxWait = const Duration(minutes: 10);
+
+  /// Số màn CHC đang mở (do ChcBookingPage đăng ký) để không chồng màn.
+  int openPages = 0;
+  bool get isPageOpen => openPages > 0;
+
+  bool _waiting = false;
   StreamSubscription<Uri>? _sub;
   ChcLink? _pending;
   String? _lastToken;
@@ -48,6 +60,8 @@ class ChcLinkHandler {
     if (link == null) return false;
     if (coldStart || !isReady()) {
       _pending = link;
+      // Link tới lúc chưa sẵn sàng (splash chậm, nền): tự mở khi sẵn sàng.
+      if (!coldStart) openPendingWhenReady();
     } else {
       _open(link);
     }
@@ -56,16 +70,24 @@ class ChcLinkHandler {
 
   /// Mở link đang chờ (cold start) sau khi splash điều hướng xong.
   Future<void> openPendingWhenReady() async {
-    for (var i = 0; i < 50 && _pending != null; i++) {
-      if (isReady()) {
-        // Chờ route đầu (tabbar/step_list) dựng xong để back quay về đúng.
-        await Future<void>.delayed(settleDelay);
-        final link = _pending;
-        _pending = null;
-        if (link != null) _open(link);
-        return;
+    if (_waiting) return;
+    _waiting = true;
+    try {
+      final deadline = DateTime.now().add(maxWait);
+      while (_pending != null && DateTime.now().isBefore(deadline)) {
+        if (isReady()) {
+          // Chờ route đầu (tabbar/step_list) dựng xong để back quay về đúng.
+          await Future<void>.delayed(settleDelay);
+          final link = _pending;
+          _pending = null;
+          if (link != null) _open(link);
+          return;
+        }
+        await Future<void>.delayed(pollInterval);
       }
-      await Future<void>.delayed(const Duration(milliseconds: 200));
+      _pending = null;
+    } finally {
+      _waiting = false;
     }
   }
 
@@ -91,6 +113,10 @@ class ChcLinkHandler {
     isReady = () => false;
     open = (_) {};
     settleDelay = const Duration(milliseconds: 600);
+    pollInterval = const Duration(milliseconds: 200);
+    maxWait = const Duration(minutes: 10);
+    openPages = 0;
+    _waiting = false;
   }
 
   void dispose() {

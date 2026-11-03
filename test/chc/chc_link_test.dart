@@ -86,6 +86,13 @@ void main() {
         expect(parser.decideNavigation(u(s)), ChcNavDecision.external, reason: s);
       }
     });
+    test('cùng host nhưng path ngoài luồng CHC mở ngoài app', () {
+      for (final x in ['https://$_host/', 'https://$_host/login', 'https://$_host/chc/bookingx']) {
+        expect(parser.decideNavigation(u(x)), ChcNavDecision.external, reason: x);
+      }
+      expect(parser.decideNavigation(u('https://$_host/chc/booking/step2')),
+          ChcNavDecision.internal);
+    });
     test('scheme nguy hiểm bị chặn', () {
       for (final s in ['javascript:alert(1)', 'file:///etc/passwd', 'intent://x#Intent;end']) {
         expect(parser.decideNavigation(u(s)), ChcNavDecision.block, reason: s);
@@ -132,10 +139,11 @@ void main() {
     });
 
     test('link vào lúc chưa sẵn sàng (nền/splash) -> chờ', () async {
+      handler.pollInterval = const Duration(milliseconds: 1);
       expect(handler.handleUri(uri), isTrue);
       expect(opened, isEmpty);
       ready = true;
-      await handler.openPendingWhenReady();
+      await Future<void>.delayed(const Duration(milliseconds: 50));
       expect(opened, hasLength(1));
     });
 
@@ -146,6 +154,40 @@ void main() {
       expect(opened, hasLength(1));
       handler.handleUri(Uri.parse('https://$_host/chc/booking?token=t2'));
       expect(opened, hasLength(2));
+    });
+
+    test('splash chậm hơn thời gian chờ cũ vẫn mở link (F-01)', () async {
+      handler.pollInterval = const Duration(milliseconds: 1);
+      expect(handler.handleUri(uri, coldStart: true), isTrue);
+      final f = handler.openPendingWhenReady();
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      expect(opened, isEmpty);
+      ready = true;
+      await f;
+      expect(opened.single.token, 't1');
+    });
+
+    test('link tới từ stream lúc chưa sẵn sàng tự mở khi sẵn sàng', () async {
+      handler.pollInterval = const Duration(milliseconds: 1);
+      handler.handleUri(uri);
+      ready = true;
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      expect(opened, hasLength(1));
+    });
+
+    test('quá maxWait thì bỏ link, không mở', () async {
+      handler.pollInterval = const Duration(milliseconds: 1);
+      handler.maxWait = const Duration(milliseconds: 20);
+      handler.handleUri(uri, coldStart: true);
+      await handler.openPendingWhenReady();
+      expect(handler.hasPending, isFalse);
+      expect(opened, isEmpty);
+    });
+
+    test('đếm màn CHC đang mở', () {
+      expect(handler.isPageOpen, isFalse);
+      handler.openPages++;
+      expect(handler.isPageOpen, isTrue);
     });
   });
 }

@@ -65,7 +65,12 @@ class ChcLinkParser {
     if (target == null) return ChcNavDecision.block;
     final scheme = target.scheme.toLowerCase();
     if (scheme == 'https' && hosts.contains(target.host.toLowerCase())) {
-      return ChcNavDecision.internal;
+      // Chỉ ở trong app với path của luồng CHC; trang khác cùng host (site
+      // chính, đăng nhập...) mở ngoài app.
+      final p = _trimSlash(target.path);
+      return p == _path || p.startsWith('$_path/')
+          ? ChcNavDecision.internal
+          : ChcNavDecision.external;
     }
     if (target.toString() == 'about:blank') return ChcNavDecision.internal;
     const externalSchemes = {

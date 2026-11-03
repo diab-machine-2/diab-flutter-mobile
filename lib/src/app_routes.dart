@@ -406,8 +406,10 @@ class AppRoutes {
       case NavigatorName.chc_booking:
         {
           final link = settings.arguments;
-          if (link is! ChcLink) break;
-          page = ChcBookingPage(link: link, parser: ChcLinkParser.fromConfig());
+          // Gọi không kèm link hợp lệ: trang trống an toàn (có nút back).
+          page = link is ChcLink
+              ? ChcBookingPage(link: link, parser: ChcLinkParser.fromConfig())
+              : const ChcBookingPage.invalid();
           break;
         }
 
