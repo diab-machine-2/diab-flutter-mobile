@@ -21,7 +21,9 @@ class ChcLinkParser {
     required Set<String> hosts,
     String path = ChcLinkConfig.path,
     String tokenParam = ChcLinkConfig.tokenParam,
-  })  : hosts = hosts.map((e) => e.toLowerCase()).toSet(),
+    RegExp? tokenPattern,
+  })  : _tokenPattern = tokenPattern ?? RegExp(ChcLinkConfig.tokenPattern),
+        hosts = hosts.map((e) => e.toLowerCase()).toSet(),
         _path = _trimSlash(path),
         _tokenParam = tokenParam;
 
@@ -32,6 +34,7 @@ class ChcLinkParser {
   final Set<String> hosts;
   final String _path;
   final String _tokenParam;
+  final RegExp _tokenPattern;
 
   static String _trimSlash(String p) =>
       p.length > 1 && p.endsWith('/') ? p.substring(0, p.length - 1) : p;
@@ -47,6 +50,7 @@ class ChcLinkParser {
       return null;
     }
     if (RegExp(r'[\s\x00-\x1f\x7f]').hasMatch(token)) return null;
+    if (!_tokenPattern.hasMatch(token)) return null;
     // Dựng lại URL, chỉ giữ token: bỏ các tham số khác từ link ngoài.
     final webUri = Uri(
       scheme: 'https',

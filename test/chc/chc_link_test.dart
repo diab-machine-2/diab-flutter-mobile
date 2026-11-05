@@ -7,7 +7,8 @@ import 'package:medical/src/chc/chc_link_parser.dart';
 const _host = 'chc.test.example';
 
 void main() {
-  final parser = ChcLinkParser(hosts: {_host});
+  // Test parser dùng pattern lỏng; hình dạng token thật được test riêng bên dưới.
+  final parser = ChcLinkParser(hosts: {_host}, tokenPattern: RegExp(r'^\S+$'));
 
   group('ChcLinkParser.parse', () {
     test('link hợp lệ -> lấy token, dựng lại URL chỉ gồm token', () {
@@ -65,6 +66,24 @@ void main() {
       final link = parser.parse(Uri.parse('https://$_host/chc/booking?token=SECRETVALUE'))!;
       expect(link.toString().contains('SECRETVALUE'), isFalse);
     });
+  });
+
+  group('token theo hợp đồng BE (F-05)', () {
+    final strict = ChcLinkParser(hosts: {_host});
+    final ok = 'A' * 43;
+    test('43 ký tự base64url hợp lệ', () {
+      expect(strict.parse(Uri.parse('https://$_host/chc/booking?token=$ok')), isNotNull);
+      expect(strict.parse(Uri.parse('https://$_host/chc/booking?token=${'aB3_-' * 8}xyz')), isNotNull);
+    });
+    test('sai độ dài hoặc ký tự bị từ chối', () {
+      for (final t in ['A' * 42, 'A' * 44, '${'A' * 42}+', '${'A' * 42}.', 'abc']) {
+        expect(strict.parse(Uri.parse('https://$_host/chc/booking?token=${Uri.encodeQueryComponent(t)}')), isNull, reason: t);
+      }
+    });
+  });
+
+  test('mặc định cấu hình host là webapp.diab.vn', () {
+    expect(ChcLinkParser.fromConfig().hosts, {'webapp.diab.vn'});
   });
 
   group('ChcLinkParser.decideNavigation', () {

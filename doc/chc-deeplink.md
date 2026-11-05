@@ -5,7 +5,7 @@ Trạng thái: **nháp**, PLAN T-332 chưa được PO ký. Dạng link do backe
 ## Luồng
 1. Khách bấm link cá nhân hóa trong email (`https://<host>/chc/booking?token=...`).
 2. Điện thoại đã cài app DiaB và host đã được xác minh -> hệ điều hành mở app (Android App Links / iOS Universal Links). Chưa cài app -> mở trình duyệt/Web-app Mobile view (việc của web-view).
-3. `app_links` đưa link vào app. `ChcLinkParser` (lib/src/chc/chc_link_parser.dart) kiểm tra: scheme `https`, host nằm trong allowlist, path khớp, token không rỗng/≤2048 ký tự/không có ký tự điều khiển. Link không hợp lệ thì để các handler cũ xử lý như trước.
+3. `app_links` đưa link vào app. `ChcLinkParser` (lib/src/chc/chc_link_parser.dart) kiểm tra: scheme `https`, host nằm trong allowlist, path khớp, token đúng hình dạng hợp đồng BE `[A-Za-z0-9_-]{43}` (cấu hình `CHC_LINK_TOKEN_PATTERN`). Link không hợp lệ thì để các handler cũ xử lý như trước.
 4. `ChcLinkHandler` mở route `/chc/booking` (`NavigatorName.chc_booking`) với `ChcLink` làm arguments (token không nằm trong tên route).
    - **Cold start**: `DeepLinkConfig.getInitLink()` gọi handler với `coldStart: true` (trả `null`, nên token KHÔNG bị hiểu nhầm là mã chia sẻ 6 ký tự cuối). Link được giữ trong bộ nhớ và mở sau khi splash điều hướng xong (`flash_screen.dart`), nên nút back quay về tabbar/step_list.
    - **App chạy nền/foreground**: `uriLinkStream` -> mở ngay; nếu chưa sẵn sàng thì chờ.
@@ -33,7 +33,7 @@ Token trên URL đã định danh người dùng, không cần đăng nhập. M�
 flutter build apk --dart-define=CHC_LINK_HOSTS=<host1>,<host2> \
   [--dart-define=CHC_LINK_PATH=/chc/booking] [--dart-define=CHC_LINK_TOKEN_PARAM=token]
 ```
-Mặc định `CHC_LINK_HOSTS` rỗng = tính năng tắt, hành vi app không đổi. Web-view mở cùng host với link. Nếu web-app ở host khác link thì cần thêm cấu hình (câu hỏi mở).
+Mặc định `CHC_LINK_HOSTS=webapp.diab.vn` (lead diaB chỉ định; `webapp.diab.com.vn` chưa thấy dùng nên chưa thêm). Truyền rỗng = tắt tính năng. Mặc định an toàn: chỉ nhận https + host này + path `/chc/booking` + token đúng hình dạng; link chỉ vào app sau khi cấu hình native bên dưới, và web-view chỉ ở trong app với path CHC. Web-view mở cùng host với link. Nếu web-app ở host khác link thì cần thêm cấu hình (câu hỏi mở).
 
 ## Việc native khi đã chốt host (CHƯA làm trong PR này vì chưa có host)
 Nếu host trùng host đã khai báo (`diab.com.vn`, `app.diab.com.vn`) thì Android manifest và iOS entitlements đã có sẵn, chỉ cần host đã hosting file xác minh bên dưới. Lưu ý `app.diab.com.vn` nằm trong danh sách bỏ qua của `DeepLinkConfig._branchioIgnorePatterns` và là domain Branch: cần kiểm tra Branch không chặn link trước khi chọn host này.
@@ -66,3 +66,14 @@ Host phát link phải phục vụ qua HTTPS, không redirect, `Content-Type: ap
 
 ## Kiểm thử
 `flutter test test/chc` (parser, quyết định điều hướng ngoài app, handler cold start/nền/trùng). Lưu ý dự án pin Flutter 3.27.4 (FVM); phiên này chạy bằng Flutter 3.29.3 có sẵn trên máy.
+
+## Trạng thái các finding review (T-332_code_review_mobile.md)
+- F-01, F-03, F-04, F-06, F-08: đã sửa (e91dca6e). F-05: token 43 ký tự base64url. F-07: sẵn sàng khi route đầu đã thay splash + trễ 300 ms (cần thử máy thật, đặc biệt các màn chặn: khóa app, cập nhật bắt buộc). F-02: mặc định host `webapp.diab.vn`; phần native còn lại (bên dưới) chưa làm được.
+- F-09: còn thiếu widget test `ChcBookingPage` (cần dựng WebView) và test tích hợp `getInitLink`.
+
+## Việc native còn lại (CHƯA làm, cần xác nhận host thật trước)
+Với `webapp.diab.vn` (host chưa có trong manifest/entitlements hiện tại):
+1. AndroidManifest `MainActivity`: thêm intent-filter `autoVerify` với `android:host="webapp.diab.vn"` và `android:pathPrefix="/chc/booking"` (mẫu ở trên).
+2. iOS `Runner.entitlements`, `RunnerDebug.entitlements`, `RunnerRelease.entitlements`: thêm `applinks:webapp.diab.vn`.
+3. Hạ tầng host `/.well-known/assetlinks.json` và `/.well-known/apple-app-site-association` trên webapp.diab.vn (nội dung ở mục trên), không redirect. Lưu ý: trang web-app phục vụ chung host, cần đảm bảo hai tệp này không bị SPA fallback.
+4. Link trong email không qua wrapper theo dõi click. Thử trên máy thật Android 12+ và iOS.

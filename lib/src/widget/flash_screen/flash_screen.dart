@@ -63,8 +63,18 @@ class _FlashScreenControllerState extends State<FlashScreenController> {
   /// Link CHC (T-332): token định danh người dùng nên mở được cả khi chưa đăng nhập.
   void _setUpChcLink() {
     final handler = ChcLinkHandler.instance;
-    handler.isReady =
-        () => navigatorKey.currentState != null && AppSettings.splashScreenInitDone;
+    handler.settleDelay = const Duration(milliseconds: 300);
+    handler.isReady = () {
+      final nav = navigatorKey.currentState;
+      if (nav == null || !AppSettings.splashScreenInitDone) return false;
+      // Sẵn sàng khi route đầu (tabbar/step_list/login) đã thay màn splash.
+      String? top;
+      nav.popUntil((r) {
+        top = r.settings.name;
+        return true;
+      });
+      return top != null && top != '/';
+    };
     handler.open = (link) {
       final nav = navigatorKey.currentState;
       if (handler.isPageOpen) {
