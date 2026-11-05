@@ -21,7 +21,6 @@ class ChcLinkHandler {
 
   ChcLinkParser get _parser => parserOverride ?? ChcLinkParser.fromConfig();
 
-  @visibleForTesting
   Duration settleDelay = const Duration(milliseconds: 600);
 
   /// Chu kỳ kiểm tra app đã sẵn sàng và thời gian chờ tối đa (khởi động chậm,
