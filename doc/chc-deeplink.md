@@ -68,12 +68,23 @@ Host phát link phải phục vụ qua HTTPS, không redirect, `Content-Type: ap
 `flutter test test/chc` (parser, quyết định điều hướng ngoài app, handler cold start/nền/trùng). Lưu ý dự án pin Flutter 3.27.4 (FVM); phiên này chạy bằng Flutter 3.29.3 có sẵn trên máy.
 
 ## Trạng thái các finding review (T-332_code_review_mobile.md)
-- F-01, F-03, F-04, F-06, F-08: đã sửa (e91dca6e). F-05: token 43 ký tự base64url. F-07: sẵn sàng khi route đầu đã thay splash + trễ 300 ms (cần thử máy thật, đặc biệt các màn chặn: khóa app, cập nhật bắt buộc). F-02: mặc định host `webapp.diab.vn`; phần native còn lại (bên dưới) chưa làm được.
+- F-01, F-03, F-04, F-06, F-08: đã sửa (e91dca6e). F-05: token 43 ký tự base64url. F-07: sẵn sàng khi route đầu đã thay splash + trễ 300 ms (cần thử máy thật, đặc biệt các màn chặn: khóa app, cập nhật bắt buộc). F-02: mặc định host `webapp.diab.vn`; native đã thêm (mục Cấu hình native).
 - F-09: còn thiếu widget test `ChcBookingPage` (cần dựng WebView) và test tích hợp `getInitLink`.
 
-## Việc native còn lại (CHƯA làm, cần xác nhận host thật trước)
-Với `webapp.diab.vn` (host chưa có trong manifest/entitlements hiện tại):
-1. AndroidManifest `MainActivity`: thêm intent-filter `autoVerify` với `android:host="webapp.diab.vn"` và `android:pathPrefix="/chc/booking"` (mẫu ở trên).
-2. iOS `Runner.entitlements`, `RunnerDebug.entitlements`, `RunnerRelease.entitlements`: thêm `applinks:webapp.diab.vn`.
-3. Hạ tầng host `/.well-known/assetlinks.json` và `/.well-known/apple-app-site-association` trên webapp.diab.vn (nội dung ở mục trên), không redirect. Lưu ý: trang web-app phục vụ chung host, cần đảm bảo hai tệp này không bị SPA fallback.
-4. Link trong email không qua wrapper theo dõi click. Thử trên máy thật Android 12+ và iOS.
+## Cấu hình native (ĐÃ thêm cho `webapp.diab.vn`)
+- `android/app/src/main/AndroidManifest.xml`: intent-filter `autoVerify`, `https`, host `webapp.diab.vn`, `pathPrefix=/chc/booking` trên `MainActivity` (không có flavor, `applicationId` = `com.vbhc.diab`).
+- `ios/Runner/Runner.entitlements`, `RunnerDebug.entitlements`, `RunnerRelease.entitlements`: thêm `applinks:webapp.diab.vn` (Debug/Release là hai file đang dùng theo `project.pbxproj`; không đổi signing/provisioning).
+- Provisioning profile iOS phải có capability Associated Domains (đã dùng cho các domain khác).
+
+## Việc ngoài code (web/hạ tầng, KHÔNG tự làm được; không điền giá trị bịa)
+Host `webapp.diab.vn` phải phục vụ qua HTTPS, `Content-Type: application/json`, status 200, **không redirect** và không bị SPA fallback (nginx `location = /.well-known/...`):
+
+| Tệp | Nội dung | Giá trị thật cần điền | Ai cung cấp |
+|---|---|---|---|
+| `/.well-known/assetlinks.json` | `[{"relation":["delegate_permission/common.handle_all_urls"],"target":{"namespace":"android_app","package_name":"com.vbhc.diab","sha256_cert_fingerprints":["<SHA256_FINGERPRINT>"]}}]` | `<SHA256_FINGERPRINT>`: SHA-256 chứng chỉ ký bản release (và chứng chỉ Play App Signing nếu bật); thêm fingerprint debug nếu test bản debug | Owner Play Console / người giữ keystore (Mobile lead) |
+| `/.well-known/apple-app-site-association` (không đuôi) | `{"applinks":{"details":[{"appIDs":["<TEAM_ID>.<BUNDLE_ID>"],"components":[{"/":"/chc/booking*"}]}]}}` | `<TEAM_ID>`: Apple Team ID; `<BUNDLE_ID>`: bundle id iOS thực tế (project hiện ghi `com.cactusoftware.diab` ở một cấu hình, cần xác nhận với bản phát hành, khác với package Android) | Owner Apple Developer (Mobile lead) |
+
+Ngoài ra: link email không qua wrapper theo dõi click; kiểm Branch không chặn host này; thử trên máy thật Android 12+ và iOS (`adb shell pm get-app-links com.vbhc.diab` để xem trạng thái xác minh).
+
+## Kiểm thử widget (F-09)
+`InAppWebView` là platform view, không mock được trong `flutter_test`, nên nút back trong web-view, mở link ngoài và lớp "Thử lại" chưa test ở mức widget (logic phân loại link đã test ở `decideNavigation`). Có test cho nhánh route không kèm link (`test/chc/chc_booking_page_test.dart`). Cần UTE thủ công hoặc integration test trên thiết bị cho ba hành vi trên.
