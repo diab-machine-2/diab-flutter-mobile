@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:medical/res/R.dart';
 import 'package:medical/src/utils/navigator_name.dart';
-import 'package:medical/src/widget/Food/food_functions.dart';
 
 class FoodActionPopup extends StatelessWidget {
   const FoodActionPopup({
@@ -17,12 +16,6 @@ class FoodActionPopup extends StatelessWidget {
   void _handleItemTap(
       BuildContext context, String timeframeId, String timeframe) {
     Navigator.pop(context);
-    // FoodFunctions.showModalAddData(
-    //   context,
-    //   timeframe: timeframe,
-    //   timeframeId: timeframeId,
-    //   fromDashboard: fromDashboard,
-    // );
     Navigator.pushNamed(context, NavigatorName.food_image_capture,
         arguments: {'timeframe': timeframe, 'timeframeId': timeframeId, 'goalId': goalId});
   }

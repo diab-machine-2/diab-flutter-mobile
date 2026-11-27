@@ -11,7 +11,6 @@ import 'package:medical/res/R.dart';
 import 'package:medical/src/app_setting/app_setting.dart';
 import 'package:medical/src/app_setting/branchio_link_config.dart';
 import 'package:medical/src/app_setting/dynamic_link_config.dart';
-import 'package:medical/src/app_setting/firebase_tracking/firebase_tracking.dart';
 import 'package:medical/src/modal/base/referral_code_temp.dart';
 import 'package:medical/src/modal/error/error_model.dart';
 import 'package:medical/src/modal/user/category_item_user_model.dart';
@@ -265,7 +264,6 @@ class _UpdateInfoControllerState extends State<UpdateInfoController> {
                             GestureDetector(
                               onTap: () async {
                                 nameFocusNode.unfocus();
-                                // FirebaseTracking.onClickBirthDay(selectedDate);
                                 _showDatePicker(context);
                               },
                               child: Container(
@@ -462,7 +460,6 @@ class _UpdateInfoControllerState extends State<UpdateInfoController> {
         minTime: DateTime.parse('1900-01-01 00:00:00.000Z'),
         showTitleActions: true,
         onChanged: (date) {}, onConfirm: (date) async {
-      // FirebaseTracking.onSelectBirthDay(date);
       setState(() {
         selectedDate = date;
       });
