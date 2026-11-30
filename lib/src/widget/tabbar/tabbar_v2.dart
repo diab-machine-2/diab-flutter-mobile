@@ -26,7 +26,9 @@ import 'package:medical/src/utils/const.dart';
 import 'package:medical/src/utils/navigation_util.dart';
 import 'package:medical/src/utils/navigator_name.dart';
 import 'package:medical/src/widget/Bmi/widget/add_bmi.dart';
+import 'package:medical/src/widget/base/base_state.dart';
 import 'package:medical/src/widget/conversation/conversations.dart';
+import 'package:medical/src/widget/force_update/force_update_gate.dart';
 import 'package:medical/src/widget/helper/notification_manager.dart';
 import 'package:medical/src/widget/helper/show_message.dart';
 import 'package:medical/src/widget/helper/tracking_manager.dart';
@@ -68,7 +70,12 @@ class TabbarController extends StatefulWidget {
   State<TabbarController> createState() => _TabbarControllerState();
 }
 
-class _TabbarControllerState extends State<TabbarController> with Observer {
+class _TabbarControllerState extends State<TabbarController>
+    with Observer, RouteAware {
+  /// The instance that last allowed the soft update prompt. A new tabbar can
+  /// be mounted before the old one is disposed (pushReplacement), so only the
+  /// owner may switch the prompt back off.
+  static _TabbarControllerState? _softPromptOwner;
   PageController? pageController;
   // BottomTabbar? _bottomTabbar;
   late List<Widget> tabs;
@@ -307,7 +314,45 @@ class _TabbarControllerState extends State<TabbarController> with Observer {
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final route = ModalRoute.of(context);
+    if (route is PageRoute) routeObserver.subscribe(this, route);
+  }
+
+  // The soft "update recommended" prompt (ForceUpdateGate) may only show
+  // while this screen is the visible route — never over a pushed page.
+  @override
+  void didPush() => _syncSoftUpdatePrompt();
+
+  @override
+  void didPopNext() => _syncSoftUpdatePrompt();
+
+  @override
+  void didPushNext() => _setSoftUpdatePrompt(false);
+
+  void _syncSoftUpdatePrompt() {
+    if (!mounted) return;
+    _setSoftUpdatePrompt(ModalRoute.of(context)?.isCurrent ?? false);
+  }
+
+  void _setSoftUpdatePrompt(bool allowed) {
+    if (allowed) {
+      _softPromptOwner = this;
+    } else if (_softPromptOwner == this) {
+      _softPromptOwner = null;
+    }
+    // Called during build/dispose; the gate is an ancestor, so notify it
+    // after the frame with the final owner state.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      ForceUpdateGate.softPromptAllowed.value = _softPromptOwner != null;
+    });
+  }
+
+  @override
   void dispose() {
+    routeObserver.unsubscribe(this);
+    _setSoftUpdatePrompt(false);
     Observable.instance.removeObserver(this);
     super.dispose();
   }

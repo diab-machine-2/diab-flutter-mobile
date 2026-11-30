@@ -12,11 +12,22 @@ class FirebaseRemoteSetting {
       FirebaseRemoteSetting._privateConstructor();
   final remoteConfig = FirebaseRemoteConfig.instance;
 
-  // Minimum app version required per platform (force update). Empty = no
-  // forced update. Non-`late` on purpose: they're read on app resume and may
-  // be accessed before `init()` finishes (it can outlive the splash timeout).
+  // App-update keys, read by ForceUpdateCubit. Empty = no prompt.
+  // Non-`late` on purpose: they're read on app resume and may be accessed
+  // before `init()` finishes (it can outlive the splash timeout).
+  //
+  // APP_STORE_VERSION / PLAY_STORE_VERSION: latest store version — a
+  // dismissible "update recommended" prompt. Builds before 2.7.0 read these
+  // same keys for their own (legacy) popup.
   String _appStoreVersion = '';
   String _playStoreVersion = '';
+  // MIN_APP_STORE_VERSION / MIN_PLAY_STORE_VERSION: minimum supported version
+  // — a blocking popup with no dismiss path. Only set for mandatory hotfixes.
+  String _minAppStoreVersion = '';
+  String _minPlayStoreVersion = '';
+  // SOFT_UPDATE_REMIND_HOURS: how long "Để sau" snoozes the soft prompt.
+  static const int defaultSoftUpdateRemindHours = 72;
+  int _softUpdateRemindHours = defaultSoftUpdateRemindHours;
   final Completer<void> _initialized = Completer<void>();
 
   /// Completes once `init()` has populated values (fetched, cached or
@@ -58,6 +69,9 @@ class FirebaseRemoteSetting {
 
   String get appStoreVersion => _appStoreVersion;
   String get playStoreVersion => _playStoreVersion;
+  String get minAppStoreVersion => _minAppStoreVersion;
+  String get minPlayStoreVersion => _minPlayStoreVersion;
+  int get softUpdateRemindHours => _softUpdateRemindHours;
   String get storeNavigationUrl {
     return _storeNavigationUrl ?? 'https://diab.com.vn/ve-diab/';
   }
@@ -90,6 +104,10 @@ class FirebaseRemoteSetting {
       await remoteConfig.setDefaults({
       "APP_STORE_VERSION": localSetting["APP_STORE_VERSION"] ?? '1.4.3',
       "PLAY_STORE_VERSION": localSetting["PLAY_STORE_VERSION"] ?? '1.4.5',
+      "MIN_APP_STORE_VERSION": localSetting["MIN_APP_STORE_VERSION"] ?? '',
+      "MIN_PLAY_STORE_VERSION": localSetting["MIN_PLAY_STORE_VERSION"] ?? '',
+      "SOFT_UPDATE_REMIND_HOURS": localSetting["SOFT_UPDATE_REMIND_HOURS"] ??
+          '$defaultSoftUpdateRemindHours',
       "STORE_NAVIGATION_URL": localSetting["STORE_NAVIGATION_URL"] ??
           'https://chuongtrinh.diab.com.vn/',
       "ACTIVE_POPUP_HEALTH_CONNECT":
@@ -149,8 +167,7 @@ class FirebaseRemoteSetting {
       await AppSettings.setIsRetryFetchFirebaseRemoteConfig(true);
     }
 
-    _appStoreVersion = remoteConfig.getString('APP_STORE_VERSION');
-    _playStoreVersion = remoteConfig.getString('PLAY_STORE_VERSION');
+    _readUpdateKeys();
     // Complete right after the version keys are read, so a later parsing
     // error (e.g. malformed GLUCOSE_FAQS JSON) can't block the update check.
     if (!_initialized.isCompleted) _initialized.complete();
@@ -190,8 +207,8 @@ class FirebaseRemoteSetting {
   }
 
   /// Re-fetches Remote Config (throttled by `minimumFetchInterval`) and
-  /// refreshes only the store-version keys. Used by the force-update check on
-  /// app resume. Never throws — on failure the last activated values stay.
+  /// refreshes only the app-update keys. Used by the update check on app
+  /// resume. Never throws — on failure the last activated values stay.
   Future<void> refreshStoreVersions(
       {Duration timeout = const Duration(seconds: 10)}) async {
     try {
@@ -199,7 +216,22 @@ class FirebaseRemoteSetting {
     } catch (e, s) {
       TrackingManager.recordError(e, s);
     }
-    _appStoreVersion = remoteConfig.getString('APP_STORE_VERSION');
-    _playStoreVersion = remoteConfig.getString('PLAY_STORE_VERSION');
+    _readUpdateKeys();
+  }
+
+  void _readUpdateKeys() {
+    try {
+      _appStoreVersion = remoteConfig.getString('APP_STORE_VERSION');
+      _playStoreVersion = remoteConfig.getString('PLAY_STORE_VERSION');
+      _minAppStoreVersion = remoteConfig.getString('MIN_APP_STORE_VERSION');
+      _minPlayStoreVersion = remoteConfig.getString('MIN_PLAY_STORE_VERSION');
+      // Empty / non-numeric / negative => default. 0 = re-prompt every check.
+      final hours =
+          int.tryParse(remoteConfig.getString('SOFT_UPDATE_REMIND_HOURS').trim());
+      _softUpdateRemindHours =
+          (hours == null || hours < 0) ? defaultSoftUpdateRemindHours : hours;
+    } catch (e, s) {
+      TrackingManager.recordError(e, s);
+    }
   }
 }
