@@ -1945,4 +1945,6 @@ class Strings {
   String get benefit_view_benefits => 'benefit_view_benefits';
   String get chua_du_du_lieu => 'chua_du_du_lieu';
   String get program_no_activity_on_day => 'program_no_activity_on_day';
+  String get chc_booking_title => 'chc_booking_title';
+  String get chc_load_error => 'chc_load_error';
 }

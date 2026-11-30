@@ -125,6 +125,14 @@
                 <data android:scheme="https" android:host="diabvn-alternate.app.link" />
             </intent-filter>
 
+            <!-- CHC booking link (T-332): https://webapp.diab.vn/chc/booking?token=... -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="webapp.diab.vn" android:pathPrefix="/chc/booking" />
+            </intent-filter>
+
             <!-- Intention to show Permissions screen for Health Connect API -->
             <intent-filter>
                 <action android:name="androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE" />
