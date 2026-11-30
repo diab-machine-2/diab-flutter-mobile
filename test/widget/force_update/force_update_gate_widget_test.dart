@@ -14,6 +14,8 @@ import '../../helpers/localized_app.dart';
 class _Deps {
   String? current = '2.5.1';
   String? required = '2.6.0';
+  String? recommended;
+  SoftUpdateSnooze? snooze;
   int currentCalls = 0;
   int refreshCalls = 0;
 
@@ -22,7 +24,11 @@ class _Deps {
           currentCalls++;
           return current;
         },
-        requiredVersion: () => required,
+        minimumVersion: () => required,
+        recommendedVersion: () => recommended,
+        remindAfter: () => const Duration(hours: 72),
+        readSnooze: () => snooze,
+        writeSnooze: (s) async => snooze = s,
         refreshRemote: () async => refreshCalls++,
       );
 }
@@ -39,6 +45,7 @@ void main() {
   setUpAll(initTestLocalization);
 
   setUp(() {
+    ForceUpdateGate.softPromptAllowed.value = false;
     deps = _Deps();
     cubit = deps.build();
     childTaps = 0;
@@ -171,6 +178,75 @@ void main() {
       expect(find.byType(CupertinoAlertDialog), findsNothing);
       await tester.tap(find.byKey(_childButtonKey));
       expect(childTaps, 1);
+    });
+
+    testWidgets('mandatory popup shows even when soft prompts are not allowed',
+        (tester) async {
+      deps.recommended = '2.7.0';
+      await pumpGate(tester);
+      expect(ForceUpdateGate.softPromptAllowed.value, isFalse);
+      expect(find.byType(CupertinoAlertDialog), findsOneWidget);
+      expect(find.text('Để sau'), findsNothing);
+    });
+  });
+
+  group('ForceUpdateGate soft prompt', () {
+    setUp(() {
+      deps
+        ..required = ''
+        ..recommended = '2.7.0';
+    });
+
+    testWidgets('hidden until the main screen allows it', (tester) async {
+      await pumpGate(tester);
+      expect(cubit.state, isA<ForceUpdateRecommended>());
+      expect(find.byType(CupertinoAlertDialog), findsNothing);
+      await tester.tap(find.byKey(_childButtonKey));
+      expect(childTaps, 1);
+
+      ForceUpdateGate.softPromptAllowed.value = true;
+      await tester.pumpAndSettle();
+      expect(find.byType(CupertinoAlertDialog), findsOneWidget);
+      expect(find.textContaining('2.7.0'), findsOneWidget);
+      expect(find.text('Để sau'), findsOneWidget);
+
+      // Leaving the main screen (a page pushed on top) hides it again.
+      ForceUpdateGate.softPromptAllowed.value = false;
+      await tester.pumpAndSettle();
+      expect(find.byType(CupertinoAlertDialog), findsNothing);
+    });
+
+    testWidgets('"Để sau" closes it, snoozes, and it stays hidden on resume',
+        (tester) async {
+      ForceUpdateGate.softPromptAllowed.value = true;
+      await pumpGate(tester);
+      expect(find.byType(CupertinoAlertDialog), findsOneWidget);
+
+      await tester.tap(find.widgetWithText(CupertinoDialogAction, 'Để sau'));
+      await tester.pumpAndSettle();
+      expect(find.byType(CupertinoAlertDialog), findsNothing);
+      expect(deps.snooze?.version, '2.7.0');
+      expect(storeCalls, isEmpty);
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect(deps.refreshCalls, 1);
+      expect(find.byType(CupertinoAlertDialog), findsNothing);
+
+      await tester.tap(find.byKey(_childButtonKey));
+      expect(childTaps, 1);
+    });
+
+    testWidgets('"Cập nhật" opens the store and snoozes', (tester) async {
+      ForceUpdateGate.softPromptAllowed.value = true;
+      await pumpGate(tester);
+
+      await tester.tap(find.widgetWithText(CupertinoDialogAction, 'Cập nhật'));
+      await tester.pumpAndSettle();
+      expect(storeCalls, hasLength(1));
+      expect(find.byType(CupertinoAlertDialog), findsNothing);
+      expect(deps.snooze?.version, '2.7.0');
     });
   });
 }
