@@ -64,6 +64,37 @@ void main() {
               isTelemedicine: false),
           isEmpty);
     });
+
+    group('utility flow', () {
+      const withUtility = '{"at_clinic":["tha","cxk"],"telemedicine":["dtd"],'
+          '"utility_at_clinic":["tha"]}';
+
+      test('utility_<flow> wins for the utility flow only', () {
+        expect(
+            SpecialtyCatalog.parseBookingList(withUtility,
+                isTelemedicine: false, utility: true),
+            ['tha']);
+        // Benefit flow keeps the shared list (cxk still shown there).
+        expect(
+            SpecialtyCatalog.parseBookingList(withUtility,
+                isTelemedicine: false),
+            ['tha', 'cxk']);
+      });
+
+      test('no utility_<flow> list → falls back to the shared list', () {
+        expect(
+            SpecialtyCatalog.parseBookingList(withUtility,
+                isTelemedicine: true, utility: true),
+            ['dtd']);
+        expect(
+            SpecialtyCatalog.parseBookingList(
+                '{"at_clinic":["cxk"],"utility_at_clinic":"cxk"}',
+                isTelemedicine: false,
+                utility: true),
+            ['cxk'],
+            reason: 'a malformed utility list is ignored');
+      });
+    });
   });
 
   group('SpecialtyCatalog.selected', () {

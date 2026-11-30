@@ -21,6 +21,7 @@ import 'package:medical/src/utils/utils.dart';
 import 'package:medical/src/widget/base/custom_appbar.dart';
 import 'package:medical/src/widget/benefit/benefit_availability_guard.dart';
 import 'package:medical/src/widget/benefit/benefit_booking_quota_gate.dart';
+import 'package:medical/src/widget/booking_clinic/helper/booking_price.dart';
 import 'package:medical/src/widget/booking_clinic/helper/vnpay_payment_service.dart';
 import 'package:medical/src/widget/dsmes_appointment/dsmes_appointment_cubit.dart';
 import 'package:medical/src/widget/dsmes_appointment/model/dsmes_appointment_model.dart';
@@ -352,28 +353,18 @@ class _BenefitConfirmPageState extends State<BenefitConfirmPage> {
       resp = await _cubit.createDsmesPartnerDiabBooking();
     } else {
       // ── Telemedicine: smart payment routing ──────────────────────────────────
-      // Check whether any selected service has a non-zero price_discount
-      // (from saleServiceList) or a non-zero fromPrice (normal flow).
-      // price_discount == 0 (voucher covers 100%) => free, skip VNPay.
-      final saleServiceList = _cubit.selectedClinic?.saleServiceList;
+      // Amount to pay: price_discount of each sale_services item (voucher
+      // flow) or from_price of each regular service. 0 (e.g. voucher covers
+      // 100%) => free, skip VNPay.
       final selectedServiceItems =
           _cubit.createDsmesBookingRequest?.paymentInfo?.services ?? [];
+      final totalPrice = BookingPrice.total(
+        paymentInfo: _cubit.createDsmesBookingRequest?.paymentInfo,
+        clinic: _cubit.selectedClinic,
+      );
 
-      final hasPrice = selectedServiceItems.any((item) {
-        if (saleServiceList != null) {
-          // Voucher flow: check priceDiscount
-          final saleItem = saleServiceList.findByServiceId(item.id);
-          if (saleItem != null) return saleItem.priceDiscount > 0;
-        }
-        // Normal flow: check fromPrice
-        final service = _findSelectedClinicServiceById(item.id);
-        if (service == null) return false;
-        return !_isServiceFree(service);
-      });
-
-      if (hasPrice) {
+      if (totalPrice > 0) {
         // ── Paid service: open VNPay SDK ──
-        final totalPrice = _calculateTotalPrice();
         final paymentService = VNPayService(
           context: context,
           totalPrice: totalPrice,
@@ -755,23 +746,6 @@ class _BenefitConfirmPageState extends State<BenefitConfirmPage> {
   }
 
   // ─── Payment helpers ──────────────────────────────────────────────────────
-
-  /// Returns true when a service is free: priceType == 'free' OR both prices are zero.
-  bool _isServiceFree(ServiceData service) {
-    return service.priceType == 'free' ||
-        (service.fromPrice == 0 && service.toPrice == 0);
-  }
-
-  /// Sums up fromPrice for all selected services.
-  int _calculateTotalPrice() {
-    final services = _cubit.createDsmesBookingRequest!.paymentInfo!.services;
-    int total = 0;
-    for (final item in services) {
-      final service = _findSelectedClinicServiceById(item.id);
-      total += ((service?.fromPrice ?? 0) as num).toInt();
-    }
-    return total;
-  }
 
   /// Finds a [ServiceData] by ID from the currently selected clinic.
   ServiceData? _findSelectedClinicServiceById(dynamic id) {

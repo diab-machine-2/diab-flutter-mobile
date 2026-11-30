@@ -789,6 +789,20 @@ class DsmesAppointmentCubit extends Cubit<DsmesAppointmentState> {
     );
   }
 
+  /// Sets only `payment_type`, keeping the selected `services` and
+  /// `sale_services` (a voucher booking paid through VNPay must still send its
+  /// `sale_services`).
+  updateCreateDsmesBookingRequestPaymentType(String? paymentType) {
+    final current = createDsmesBookingRequest?.paymentInfo;
+    createDsmesBookingRequest = createDsmesBookingRequest?.copyWith(
+      paymentInfo: PaymentInfo(
+        paymentType: paymentType,
+        services: current?.services ?? [],
+        saleServices: current?.saleServices,
+      ),
+    );
+  }
+
   updateCreateDsmesBookingRequest(
       {required CreateDsmesBookingRequest request}) {
     createDsmesBookingRequest = createDsmesBookingRequest?.copyWith(

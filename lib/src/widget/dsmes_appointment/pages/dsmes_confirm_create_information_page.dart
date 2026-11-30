@@ -14,6 +14,7 @@ import 'package:medical/src/utils/length_limit_text_field.dart';
 import 'package:medical/src/utils/navigator_name.dart';
 import 'package:medical/src/utils/utils.dart';
 import 'package:medical/src/widget/base/custom_appbar.dart';
+import 'package:medical/src/widget/booking_clinic/helper/booking_price.dart';
 import 'package:medical/src/widget/booking_clinic/helper/vnpay_payment_service.dart';
 import 'package:medical/src/widget/dsmes_appointment/dsmes_appointment_cubit.dart';
 import 'package:medical/src/widget/dsmes_appointment/model/dsmes_appointment_model.dart';
@@ -326,6 +327,13 @@ class _DsmesConfirmCreateInformationState
     setState(() => isProcessing['confirmBooking'] = true);
 
     try {
+      // Free services (0đ): VNPay rejects a 0 amount, so book directly.
+      if (_calculateTotalPrice() == 0) {
+        _cubit.updateCreateDsmesBookingRequestPaymentType('local_banking');
+        await _handleCreateBooking();
+        return;
+      }
+
       final phoneNumber =
           AppSettings.userInfo?.phoneNumber ?? phoneController.text;
 
@@ -371,15 +379,10 @@ class _DsmesConfirmCreateInformationState
     }
   }
 
-  int _calculateTotalPrice() {
-    final services = _cubit.createDsmesBookingRequest!.paymentInfo!.services;
-    int totalPrice = 0;
-    for (var e in services) {
-      final service = _findSelectedClinicServiceById(e.id);
-      totalPrice += ((service?.fromPrice ?? 0) as num).toInt();
-    }
-    return totalPrice;
-  }
+  int _calculateTotalPrice() => BookingPrice.total(
+        paymentInfo: _cubit.createDsmesBookingRequest?.paymentInfo,
+        clinic: _cubit.selectedClinic,
+      );
 
   dynamic _findSelectedClinicServiceById(dynamic id) {
     if (id == null) return null;

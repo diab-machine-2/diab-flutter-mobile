@@ -29,15 +29,38 @@ class SpecialtyCatalog {
   /// BOOKING_SPECIALTY_LIST JSON (`{"at_clinic": [code…], "telemedicine":
   /// [code…]}`) → the codes for one flow. Null when the value is empty,
   /// malformed or has no list for that flow, meaning "show all".
+  /// Utility (Home daily-care) booking: same as [forBooking], but reads the
+  /// `utility_at_clinic` / `utility_telemedicine` lists when Remote Config has
+  /// them, so a specialty can be hidden from the utility flow only (e.g. "cxk")
+  /// while the benefit flow keeps it.
+  static List<ClinicSpecialty> forUtility(
+    List<ClinicSpecialty> specialties, {
+    required bool isTelemedicine,
+  }) =>
+      selected(
+        specialties,
+        codes: parseBookingList(
+          FirebaseRemoteSetting.instance.bookingSpecialtyList,
+          isTelemedicine: isTelemedicine,
+          utility: true,
+        ),
+      );
+
+  /// Codes for one flow from the `BOOKING_SPECIALTY_LIST` JSON. With
+  /// [utility], a `utility_<flow>` list wins when present; otherwise the
+  /// shared `<flow>` list is used.
   static List<String>? parseBookingList(
     String? raw, {
     required bool isTelemedicine,
+    bool utility = false,
   }) {
     if (raw == null || raw.trim().isEmpty) return null;
     try {
       final decoded = jsonDecode(raw);
       if (decoded is! Map) return null;
-      final list = decoded[isTelemedicine ? 'telemedicine' : 'at_clinic'];
+      final flow = isTelemedicine ? 'telemedicine' : 'at_clinic';
+      final utilityList = utility ? decoded['utility_$flow'] : null;
+      final list = utilityList is List ? utilityList : decoded[flow];
       if (list is! List) return null;
       return [
         for (final code in list)

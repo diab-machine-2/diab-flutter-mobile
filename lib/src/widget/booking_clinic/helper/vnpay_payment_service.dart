@@ -510,14 +510,10 @@ class VNPayService with WidgetsBindingObserver {
     String paymentDate = params['vnp_PayDate'] ??
         ''; // Format 20250219150205 -> 2025/02/19 15:02:05
 
-    final selectedServices =
-        cubit.createDsmesBookingRequest?.paymentInfo?.services ?? [];
-
-    cubit.updateCreateDsmesBookingRequestServiceList(
-        paymentType: paymentMethod.isEmpty
-            ? null
-            : "vnpay_${paymentMethod.toLowerCase()}",
-        selectedServices: selectedServices);
+    // Keeps `sale_services` of a partially discounted voucher booking.
+    cubit.updateCreateDsmesBookingRequestPaymentType(paymentMethod.isEmpty
+        ? null
+        : "vnpay_${paymentMethod.toLowerCase()}");
 
     resp = await cubit.createDsmesBookingOnline();
 

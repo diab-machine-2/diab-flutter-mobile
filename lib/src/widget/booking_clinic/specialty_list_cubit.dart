@@ -22,7 +22,7 @@ class SpecialtyListCubit extends Cubit<SpecialtyListState> {
   SpecialtyListCubit(
     this._repository, {
     required this.isTelemedicine,
-    this.arrange = SpecialtyCatalog.forBooking,
+    this.arrange = SpecialtyCatalog.forUtility,
   }) : super(const SpecialtyListInitial());
 
   final AppRepository _repository;
