@@ -3,7 +3,7 @@ description: DiaB mobile application
 
 publish_to: "none"
 
-version: 2.5.1+201
+version: 2.7.0+202
 
 environment:
   sdk: ">=3.0.0 <4.0.0"
