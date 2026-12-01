@@ -131,11 +131,13 @@ class HomeBenefitSection extends StatelessWidget {
     );
   }
 
-  /// Brand strip: partner logo and program description from BE-1, falling
-  /// back to the Figma values (AXON) when the backend sends none.
+  /// Brand strip: partner logo and program description from BE-1
+  /// (`/App/Home` bundlePartnerLogoUrl / bundleDescription).
+  ///
+  /// No logo URL, or one that fails to load → no logo and no divider: never
+  /// fall back to one customer's brand (it used to show AXON for every
+  /// bundle). No description → the generic tagline.
   Widget _buildBrandStrip() {
-    final defaultLogo = Image.asset(R.drawable.logo_axon,
-        width: 76, height: 15, fit: BoxFit.contain);
     final logoUrl = partnerLogoUrl?.trim() ?? '';
     final tagline = description?.trim() ?? '';
     return Container(
@@ -146,19 +148,30 @@ class HomeBenefitSection extends StatelessWidget {
       ),
       child: Row(
         children: [
-          logoUrl.isEmpty
-              ? defaultLogo
-              : CachedNetworkImage(
-                  imageUrl: logoUrl,
-                  width: 76,
-                  height: 32,
-                  fit: BoxFit.contain,
-                  alignment: Alignment.centerLeft,
-                  errorWidget: (_, __, ___) => defaultLogo,
-                ),
-          const SizedBox(width: 12),
-          Container(width: 1, height: 32, color: R.color.color0xffDADEDF),
-          const SizedBox(width: 12),
+          if (logoUrl.isNotEmpty)
+            CachedNetworkImage(
+              imageUrl: logoUrl,
+              // Logo + divider together, so a missing / broken logo leaves
+              // no stray divider before the title.
+              imageBuilder: (_, image) => Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Image(
+                    image: image,
+                    width: 76,
+                    height: 32,
+                    fit: BoxFit.contain,
+                    alignment: Alignment.centerLeft,
+                  ),
+                  const SizedBox(width: 12),
+                  Container(
+                      width: 1, height: 32, color: R.color.color0xffDADEDF),
+                  const SizedBox(width: 12),
+                ],
+              ),
+              placeholder: (_, __) => const SizedBox.shrink(),
+              errorWidget: (_, __, ___) => const SizedBox.shrink(),
+            ),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,

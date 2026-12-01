@@ -10,8 +10,9 @@ import 'package:medical/src/widget/home/widget/home_benefit.dart';
 import '../../helpers/localized_app.dart';
 
 // BE-1: the "Quyền lợi" brand strip shows bundlePartnerLogoUrl /
-// bundleDescription from /App/Home, falling back to the AXON logo +
-// "Chăm sóc sức khỏe nhân viên" when they're null/blank
+// bundleDescription from /App/Home. Without a logo it shows no logo at all
+// (never one customer's brand, e.g. AXON, for every bundle); without a
+// description it shows the generic "Chăm sóc sức khỏe nhân viên"
 // (lib/src/widget/home/widget/home_benefit.dart, _buildBrandStrip).
 
 Future<void> _pump(WidgetTester tester,
@@ -46,17 +47,17 @@ void main() {
   setUpAll(initTestLocalization);
 
   group('HomeBenefitSection brand strip (BE-1)', () {
-    testWidgets('null logo + description (current staging) => AXON fallback',
+    testWidgets('null logo + description => no logo, generic tagline',
         (tester) async {
       await _pump(tester);
-      expect(_axonLogo(), findsOneWidget);
+      expect(_axonLogo(), findsNothing);
       expect(find.byType(CachedNetworkImage), findsNothing);
       expect(find.text('Chăm sóc sức khỏe nhân viên'), findsOneWidget);
     });
 
     testWidgets('blank strings are treated as absent', (tester) async {
       await _pump(tester, partnerLogoUrl: '   ', description: '  ');
-      expect(_axonLogo(), findsOneWidget);
+      expect(_axonLogo(), findsNothing);
       expect(find.byType(CachedNetworkImage), findsNothing);
       expect(find.text('Chăm sóc sức khỏe nhân viên'), findsOneWidget);
     });
@@ -66,17 +67,15 @@ void main() {
       await _pump(tester, description: '  Chương trình sức khỏe ACME ');
       expect(find.text('Chương trình sức khỏe ACME'), findsOneWidget);
       expect(find.text('Chăm sóc sức khỏe nhân viên'), findsNothing);
-      // No logo URL → still the AXON asset.
-      expect(_axonLogo(), findsOneWidget);
+      expect(_axonLogo(), findsNothing);
     });
 
-    testWidgets('logo URL => network image instead of the AXON asset',
+    testWidgets('logo URL => network image; never the AXON asset',
         (tester) async {
       await _pump(tester, partnerLogoUrl: 'https://cdn.example.com/logo.png');
       final image =
           tester.widget<CachedNetworkImage>(find.byType(CachedNetworkImage));
       expect(image.imageUrl, 'https://cdn.example.com/logo.png');
-      // The AXON asset is only the errorWidget now, not in the tree.
       expect(_axonLogo(), findsNothing);
     });
   });

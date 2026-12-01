@@ -793,7 +793,9 @@ class _LessonTabPageState extends State<LessonTabPage>
   Widget _buildEmptyLessonList() {
     return Column(
       children: [
-        SizedBox(height: 70.h),
+        // 24 (was 70): with "Dành cho bạn" above, 70 pushed the message
+        // under the bottom nav on a typical phone.
+        SizedBox(height: 24.h),
         if (_cubit.isFiltering)
           Image.asset(
             R.drawable.img_lesson_locked,
@@ -834,6 +836,10 @@ class _LessonTabPageState extends State<LessonTabPage>
             textAlign: TextAlign.center,
           ),
         ),
+        // The tab bar Scaffold uses extendBody, so the curved bottom nav
+        // (56 + its raised button) overlaps the page: keep the text clear of
+        // it, same clearance as the activity tab.
+        SizedBox(height: MediaQuery.of(context).padding.bottom + 75),
       ],
     );
   }
