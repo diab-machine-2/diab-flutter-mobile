@@ -134,12 +134,8 @@ class App extends StatelessWidget {
               color: Colors.white,
               theme: AppTheme.theme,
               builder: (context, child) {
-                final mediaData = MediaQuery.of(context);
-                child = MediaQuery(
-                  data: mediaData.copyWith(
-                      textScaler: appTextScaler(mediaData.textScaler)),
-                  child: child!,
-                );
+                // Not a MediaQuery copied here: see AppTextScale.
+                child = AppTextScale(child: child!);
                 child = BotToastInit()(context, child);
                 // Mandatory store-update popup, above every route and toast.
                 child = ForceUpdateGate(child: child);

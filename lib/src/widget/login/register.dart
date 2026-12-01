@@ -213,7 +213,13 @@ class _RegisterControllerState extends State<RegisterController> {
                   fit: BoxFit.fill,
                 ),
               ),
-              SingleChildScrollView(
+              // The Scaffold doesn't resize (keeps the background unstretched),
+              // so shrink only the form's viewport by the keyboard height:
+              // otherwise the lower fields stay behind the keyboard.
+              Padding(
+                padding: EdgeInsets.only(
+                    bottom: MediaQuery.viewInsetsOf(context).bottom),
+                child: SingleChildScrollView(
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
@@ -306,6 +312,7 @@ class _RegisterControllerState extends State<RegisterController> {
                       ),
                     ),
                   ],
+                ),
                 ),
               ),
             ],
