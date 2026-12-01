@@ -17,6 +17,7 @@ import 'package:medical/src/widgets/shimmer_box.dart';
 /// first.
 class _FakeRepo implements AppRepository {
   final lessons = <Completer<ApiResult<MyLessonResponse>>>[];
+  final lessonRequests = <LessonFilterRequest>[];
   final forYou = <Completer<ApiResult<List<LessonSectionListResponseData>>>>[];
   final moduleTypeArgs = <int>[];
   final moduleType =
@@ -25,6 +26,7 @@ class _FakeRepo implements AppRepository {
   @override
   Future<ApiResult<MyLessonResponse>> getLessonsList(
       LessonFilterRequest request) {
+    lessonRequests.add(request);
     final c = Completer<ApiResult<MyLessonResponse>>();
     lessons.add(c);
     return c.future;
@@ -75,6 +77,20 @@ void main() {
   });
 
   tearDown(() => cubit.close());
+
+  test('library always asks for no week (all lessons)', () async {
+    final init = cubit.getInitData();
+    await pumpEventQueue();
+    expect(repo.lessonRequests, hasLength(1));
+    // BE: week null + type → every active lesson of the type. The roadmap
+    // week used to be sent (0 without a roadmap) and could come back empty.
+    expect(repo.lessonRequests.single.week, isNull);
+    expect(repo.lessonRequests.single.toJson()['week'], isNull);
+    expect(repo.lessonRequests.single.type, 1);
+    repo.lessons.single.complete(_lessons(2));
+    await init;
+    expect(cubit.lessonsList, hasLength(2));
+  });
 
   test('sections load in parallel; main list stays "loading" until it answers',
       () async {
