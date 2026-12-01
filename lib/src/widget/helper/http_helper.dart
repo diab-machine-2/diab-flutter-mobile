@@ -1,8 +1,8 @@
 import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:http_parser/http_parser.dart';
 import 'package:medical/src/app_setting/app_setting.dart';
@@ -480,17 +480,22 @@ class FetchClient {
     //     error: true,
     //     logPrint: (object) {});
     // dio.interceptors.add(dioLog);
-    dio.interceptors.add(LogInterceptor(
-      request: true,
-      requestHeader: true,
-      requestBody: true,
-      responseHeader: true,
-      responseBody: true,
-      error: true,
-      logPrint: (object) {
-        print(object);
-      },
-    ));
+    // Debug builds only, like FullLogInterceptor in AppClient/DocosanClient:
+    // the request headers carry the user's Bearer token, which profile and
+    // release builds otherwise printed to logcat / the device console.
+    if (kDebugMode) {
+      dio.interceptors.add(LogInterceptor(
+        request: true,
+        requestHeader: true,
+        requestBody: true,
+        responseHeader: true,
+        responseBody: true,
+        error: true,
+        logPrint: (object) {
+          print(object);
+        },
+      ));
+    }
     dio.interceptors.add(TrackingInterceptor());
     dio.interceptors.add(ApiTimingInterceptor());
     // Reports 5xx to Crashlytics on production. The 5xx still comes back as
