@@ -355,7 +355,12 @@ class _LessonTabPageState extends State<LessonTabPage>
                                     if (_cubit.lessonsList!.isEmpty)
                                       _cubit.isLessonsLoading
                                           ? const LessonModulesSkeleton()
-                                          : (state is LessonTabWeekChanged)
+                                          // The failed-load message wins over
+                                          // the WeekChanged blank: offline the
+                                          // request fails within the ~100ms
+                                          // before getInitData's WeekChanged.
+                                          : (state is LessonTabWeekChanged &&
+                                                  !_cubit.lessonsLoadFailed)
                                               ? Container()
                                               : _buildEmptyLessonList()
                                     else
@@ -791,7 +796,11 @@ class _LessonTabPageState extends State<LessonTabPage>
   }
 
   Widget _buildEmptyLessonList() {
-    return Column(
+    // Full width so it stays centred whatever the text length (the page's
+    // column is start-aligned; the short "failed" text pulled it left).
+    return SizedBox(
+      width: double.infinity,
+      child: Column(
       children: [
         // 24 (was 70): with "Dành cho bạn" above, 70 pushed the message
         // under the bottom nav on a typical phone.
@@ -810,10 +819,15 @@ class _LessonTabPageState extends State<LessonTabPage>
           ),
         Padding(
           padding: const EdgeInsets.fromLTRB(50, 24, 50, 6),
+          // A failed load keeps this layout but must not claim the library
+          // is empty ("Tuần này bạn không có bài học nào!"): it says the
+          // lessons didn't load and to pull down to reload.
           child: Text(
-            _cubit.isFiltering
-                ? R.string.no_matched_lesson.tr()
-                : R.string.lesson_empty_no_filter.tr(),
+            _cubit.lessonsLoadFailed
+                ? R.string.lesson_list_load_failed.tr()
+                : _cubit.isFiltering
+                    ? R.string.no_matched_lesson.tr()
+                    : R.string.lesson_empty_no_filter.tr(),
             style: TextStyle(
               color: R.color.textDark,
               fontSize: 16,
@@ -825,9 +839,11 @@ class _LessonTabPageState extends State<LessonTabPage>
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 80),
           child: Text(
-            _cubit.isFiltering
-                ? R.string.no_matched_lesson_description.tr()
-                : R.string.lesson_empty_no_filter_description.tr(),
+            _cubit.lessonsLoadFailed
+                ? R.string.lesson_list_pull_to_reload.tr()
+                : _cubit.isFiltering
+                    ? R.string.no_matched_lesson_description.tr()
+                    : R.string.lesson_empty_no_filter_description.tr(),
             style: TextStyle(
               color: R.color.textDark,
               fontSize: 14,
@@ -841,6 +857,7 @@ class _LessonTabPageState extends State<LessonTabPage>
         // it, same clearance as the activity tab.
         SizedBox(height: MediaQuery.of(context).padding.bottom + 75),
       ],
+      ),
     );
   }
 

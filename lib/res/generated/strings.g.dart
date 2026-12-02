@@ -1947,4 +1947,7 @@ class Strings {
   String get program_no_activity_on_day => 'program_no_activity_on_day';
   String get chc_booking_title => 'chc_booking_title';
   String get chc_load_error => 'chc_load_error';
+  String get video_load_error => 'video_load_error';
+  String get lesson_list_load_failed => 'lesson_list_load_failed';
+  String get lesson_list_pull_to_reload => 'lesson_list_pull_to_reload';
 }
