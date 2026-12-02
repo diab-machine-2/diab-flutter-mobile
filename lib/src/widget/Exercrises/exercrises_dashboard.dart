@@ -11,7 +11,6 @@ import 'package:medical/src/app_setting/firebase_tracking/activity_list_tracking
 import 'package:medical/src/utils/app_log.dart';
 import 'package:medical/src/utils/navigation_util.dart';
 import 'package:medical/src/utils/navigator_name.dart';
-import 'package:medical/src/widget/Exercrises/widget/exercrises_lesson.dart';
 import 'package:medical/src/widget/Exercrises/widget/exercrises_lesson_section.dart';
 import 'package:medical/src/widget/Exercrises/widget/exercrises_trend_calo_chart.dart';
 import 'package:medical/src/widget/Exercrises/widget/exercrises_trend_time_chart.dart';

@@ -19,13 +19,15 @@ class FoodResultDto {
   final List<FoodModel> foods;
   final String? note;
   final List<ImagesModel> images;
+  // Device paths of the images just uploaded with this meal (note section).
+  final List<String> localImagePaths;
   final String? healthRecommendation;
   final bool? isFetchAnalysis;
   final List<AiReference>? references;
   final int? score; // Điểm đánh giá từ 0-10
   final String? balanceStatus; // "Cân bằng" hoặc "Chưa cân bằng"
-  final Map<String, int>?
-      nutritionPercent; // {carb, protein, vegetable, fruit, fat}
+  // {carb, protein, vegetable, fruit, fat}; a null group = not enough data.
+  final Map<String, int?>? nutritionPercent;
   final Map<String, String>? nutritionColors; // {carb: "#F86F6F", ...}
 
   FoodResultDto({
@@ -43,6 +45,7 @@ class FoodResultDto {
     required this.foods,
     this.note,
     required this.images,
+    this.localImagePaths = const [],
     this.healthRecommendation,
     this.isFetchAnalysis,
     this.references,

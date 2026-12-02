@@ -18,6 +18,7 @@
 		<string>applinks:diabvn.app.link</string>
 		<string>applinks:diabvn.test-app.link</string>
 		<string>applinks:diabvn-alternate.app.link</string>
+		<string>applinks:webapp.diab.vn</string>
 	</array>
 	<key>com.apple.developer.healthkit</key>
 	<true/>

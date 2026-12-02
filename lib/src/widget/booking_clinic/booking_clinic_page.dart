@@ -2,18 +2,13 @@ import 'package:bot_toast/bot_toast.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:flutter_observer/Observable.dart';
-import 'package:flutter_observer/Observer.dart';
-import 'package:flutter_svg/svg.dart';
 import 'package:medical/res/R.dart';
-import 'package:medical/src/app_setting/app_setting.dart';
-import 'package:medical/src/app_setting/firebase_remote_config.dart';
 import 'package:medical/src/model/repository/app_repository.dart';
 import 'package:medical/src/utils/const.dart';
 import 'package:medical/src/utils/navigator_name.dart';
-import 'package:medical/src/widget/base/custom_appbar.dart';
 import 'package:medical/src/widget/booking_clinic/helper/booking_clinic_helper.dart';
 import 'package:medical/src/widget/booking_clinic/model/clinic_specialty_model.dart';
+import 'package:medical/src/widget/booking_clinic/specialty_list_cubit.dart';
 import 'package:medical/src/widget/booking_clinic/pages/booking_clinic_payment_page.dart';
 import 'package:medical/src/widget/booking_clinic/pages/booking_clinic_provider_page.dart';
 import 'package:medical/src/widget/booking_clinic/pages/booking_clinic_select_service.dart';
@@ -29,10 +24,9 @@ import 'package:medical/src/widget/dsmes_appointment/pages/dsmes_clinic_detail_p
 import 'package:medical/src/widget/dsmes_appointment/pages/dsmes_confirm_create_information_page.dart';
 import 'package:medical/src/widget/dsmes_appointment/pages/dsmes_navigation_mixin.dart';
 import 'package:medical/src/widget/dsmes_appointment/pages/dsmes_select_service_page.dart';
-import 'package:medical/src/widget/dsmes_appointment/widgets/dsmes_appointment_item.dart';
 import 'package:medical/src/widget/helper/show_message.dart';
-import 'package:medical/src/widgets/gap_widget.dart';
-import 'package:pull_to_refresh/pull_to_refresh.dart';
+import 'package:medical/src/widgets/specialty_catalog.dart';
+import 'package:medical/src/widgets/specialty_select_view.dart';
 import 'package:medical/src/widget/dsmes_appointment/model/dsmes_appointment_model.dart';
 
 class BookingClinicPage extends StatefulWidget {
@@ -42,6 +36,10 @@ class BookingClinicPage extends StatefulWidget {
   final String? examinationType;
   final String? smartGoalId;
 
+  /// The examination activity being booked (sent back when completing it).
+  final int? smartGoalExecuteDayTimes;
+  final int? smartGoalAppointmentDate;
+
   const BookingClinicPage({
     Key? key,
     this.isExamination = false,
@@ -49,34 +47,34 @@ class BookingClinicPage extends StatefulWidget {
     this.examinationClinicId,
     this.examinationType,
     this.smartGoalId,
+    this.smartGoalExecuteDayTimes,
+    this.smartGoalAppointmentDate,
   }) : super(key: key);
 
   @override
   _BookingClinicPageState createState() => _BookingClinicPageState();
 }
 
-class _BookingClinicPageState extends State<BookingClinicPage> with Observer {
-  final RefreshController _controller = RefreshController();
+class _BookingClinicPageState extends State<BookingClinicPage> {
   late DsmesAppointmentCubit _cubit;
+  late final SpecialtyListCubit _specialtyCubit;
   String _currentRoute = '/';
-  Map<String, bool> isProcessing = {
-    'chooseService': false,
-    'onlineConsulting': false,
-    'offlineConsulting': false,
-  };
 
   final _navigatorKey = DsmesNavigationMixin.createNavigatorKey();
 
   @override
   void initState() {
     super.initState();
-    Observable.instance.addObserver(this);
     final AppRepository repository = AppRepository();
     _cubit = DsmesAppointmentCubit(repository);
+    _specialtyCubit = SpecialtyListCubit(repository, isTelemedicine: false);
     DsmesNavigationMixin.setActiveNavigator(_navigatorKey);
     _warmupLocation();
-    // Initialize Docosan user & location
-    _cubit.initDsmesBooking(isLoadAppointments: !widget.isExamination);
+    // Initialize Docosan user & location. Booked appointments are no longer
+    // listed here; they live behind the "Lịch hẹn" button.
+    _cubit.initDsmesBooking(isLoadAppointments: false);
+    // Also in the examination flow: backing out of it lands on this grid.
+    _specialtyCubit.load();
 
     if (widget.isExamination) {
       // Delay navigation to ensure nested navigator is ready.
@@ -107,21 +105,8 @@ class _BookingClinicPageState extends State<BookingClinicPage> with Observer {
   @override
   void dispose() {
     BotToast.closeAllLoading();
-    Observable.instance.removeObserver(this);
-    _controller.dispose();
+    _specialtyCubit.close();
     super.dispose();
-  }
-
-  @override
-  void update(
-      Observable observable, String? notifyName, Map<dynamic, dynamic>? map) {
-    if (notifyName == 'refresh_booking_clinic') {
-      _refresh();
-    }
-  }
-
-  void _refresh() async {
-    await _cubit.getDsmesAppointmentList(isRefresh: true, page: 1);
   }
 
   @override
@@ -157,8 +142,6 @@ class _BookingClinicPageState extends State<BookingClinicPage> with Observer {
                 DsmesNavigationMixin.getNavigationKey()
                     .currentState
                     ?.popUntil((route) => route.isFirst);
-                Observable.instance
-                    .notifyObservers([], notifyName: "refresh_booking_clinic");
                 return false;
               }
 
@@ -208,10 +191,19 @@ class _BookingClinicPageState extends State<BookingClinicPage> with Observer {
                   case NavigatorName.dsmes_booking_history:
                     Map<String, dynamic>? args =
                         settings.arguments as Map<String, dynamic>?;
+                    // Fresh cubit, decoupled from this page's shared _cubit:
+                    // this history page fetches its own appointment list on
+                    // mount, and doing so on the shared cubit would make
+                    // this page's ambient BlocConsumer above react to that
+                    // fetch too, flashing its loading toast on top of the
+                    // history page's own shimmer skeleton.
                     return _buildRoute(
                       settings,
-                      DsmesAppointmentHistoryPage(
-                        bookingType: args!["bookingType"],
+                      BlocProvider<DsmesAppointmentCubit>.value(
+                        value: DsmesAppointmentCubit(AppRepository()),
+                        child: DsmesAppointmentHistoryPage(
+                          bookingType: args!["bookingType"],
+                        ),
                       ),
                     );
                   case NavigatorName.dsmes_booking_offline:
@@ -256,12 +248,23 @@ class _BookingClinicPageState extends State<BookingClinicPage> with Observer {
                     {
                       Map<String, dynamic>? args =
                           settings.arguments as Map<String, dynamic>?;
+                      // Fresh cubit, decoupled from this page's shared _cubit:
+                      // when appointment/branch ids are given (no pre-resolved
+                      // appointment), this page fetches its own detail data,
+                      // and doing so on the list page's cubit would make the
+                      // list's ambient BlocConsumer above react to those
+                      // fetches too, flashing its loading toast a second time.
                       return _buildRoute(
                         settings,
-                        DsmesBookingDetail(
-                          serviceType: args!["serviceType"],
-                          appointment: args["appointment"],
-                          bookingType: args["bookingType"],
+                        BlocProvider<DsmesAppointmentCubit>.value(
+                          value: DsmesAppointmentCubit(AppRepository()),
+                          child: DsmesBookingDetail(
+                            serviceType: args!["serviceType"],
+                            appointment: args["appointment"],
+                            appointmentId: args["appointmentId"] as int?,
+                            branchId: args["branchId"] as int?,
+                            bookingType: args["bookingType"],
+                          ),
                         ),
                       );
                     }
@@ -322,6 +325,7 @@ class _BookingClinicPageState extends State<BookingClinicPage> with Observer {
                         BookingClinicProvidersPage(
                           specialtyId: args!["specialtyId"],
                           examinationType: args["examinationType"],
+                          isExamination: args["isExamination"] ?? false,
                         ),
                       );
                     }
@@ -375,7 +379,6 @@ class _BookingClinicPageState extends State<BookingClinicPage> with Observer {
             Message.showToastMessage(context, state.error);
           } else {
             BotToast.closeAllLoading();
-            _controller.refreshCompleted();
           }
         }
       },
@@ -387,204 +390,48 @@ class _BookingClinicPageState extends State<BookingClinicPage> with Observer {
         if (!widget.isExamination) {
           if (state is DsmesAppointmentLoading) {
             BotToast.showLoading(allowClick: false);
-          } else {
+          } else if (state is! InitialDsmesAppointmentState) {
+            // Not on the first build: that would close _warmupLocation's
+            // loading while the location permission prompt is still open.
             BotToast.closeAllLoading();
-            _controller.refreshCompleted();
           }
         }
-        return _buildPage(context, state);
+        return _buildPage(context);
       },
     );
   }
 
-  List<ClinicSpecialty> getDiabSpecialties() {
-    final specialtyOrder = FirebaseRemoteSetting.instance.specialtyOrder ?? '';
-    if (specialtyOrder.isEmpty) {
-      return [];
-    }
+  Widget _buildPage(BuildContext context) {
+    return BlocBuilder<SpecialtyListCubit, SpecialtyListState>(
+      bloc: _specialtyCubit,
+      builder: (context, state) => SpecialtySelectView(
+        status: switch (state) {
+          SpecialtyListSuccess() => SpecialtySelectStatus.ready,
+          SpecialtyListError() => SpecialtySelectStatus.error,
+          _ => SpecialtySelectStatus.loading,
+        },
+        items: [
+          if (state is SpecialtyListSuccess)
+            for (final specialty in state.specialties)
+              SpecialtyCatalog.gridItem(specialty,
+                  onTap: () => _onTapDiabSpecialty(specialty)),
+        ],
+        onRetry: _specialtyCubit.load,
+        onBack: () => Navigator.of(context, rootNavigator: true).pop(),
+        actions: [
+          SpecialtyHistoryButton(
+            onTap: () {
+              _cubit.clearAppointments();
 
-    final slugs = specialtyOrder.split(',');
-
-    final Map<String, ClinicSpecialty> specialtyMap = {
-      'cao-huyet-ap': ClinicSpecialty(
-        id: 29,
-        name: 'Cao huyết áp',
-        banner: R.drawable.banner_cao_huyet_ap,
-      ),
-      'tieu-duong': ClinicSpecialty(
-        id: 17,
-        name: 'Tiểu đường',
-        banner: R.drawable.banner_tieu_duong,
-      ),
-      'suy-than-man': ClinicSpecialty(
-        id: 42,
-        name: 'Suy thận mạn',
-        banner: R.drawable.banner_suy_than_man,
-      ),
-      'suc-khoe-tim-mach': ClinicSpecialty(
-        id: 29,
-        name: 'Sức khỏe tim mạch',
-        banner: R.drawable.banner_suc_khoe_tim_mach,
-      ),
-      'benh-khac': ClinicSpecialty(
-        id: 0,
-        name: 'Bệnh khác',
-        banner: R.drawable.banner_benh_khac,
-      ),
-    };
-
-    return slugs.map((slug) => specialtyMap[slug]!).toList();
-  }
-
-  Widget _buildPage(BuildContext context, DsmesAppointmentState state) {
-    return Column(
-      children: [
-        DecoratedBox(
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              colors: [R.color.greenGradientTop02, R.color.greenGradientBottom],
-              stops: [0.01, 0.99],
-              begin: Alignment.bottomCenter,
-              end: Alignment.topCenter,
-            ),
-          ),
-          child: CustomAppBar(
-            backgroundColor: Colors.transparent,
-            title: Text(
-              R.string.chon_nhu_cau_kham.tr(),
-              style: TextStyle(
-                  fontSize: 20,
-                  fontWeight: FontWeight.w700,
-                  // fontFamily: 'sfpro',
-                  color: R.color.white),
-            ),
-            actions: [
-              GestureDetector(
-                onTap: () async {
-                  _cubit.clearAppointments();
-
-                  DsmesNavigationMixin.getNavigationKey()
-                      .currentState
-                      ?.pushNamed(NavigatorName.dsmes_booking_history,
-                          arguments: {
-                        'bookingType': Const.BOOKING_TYPE_CLINIC,
-                      });
-                },
-                child: Container(
-                  width: 90,
-                  height: 33,
-                  padding: EdgeInsets.symmetric(vertical: 4, horizontal: 6),
-                  margin: EdgeInsets.fromLTRB(0, 12, 16, 12),
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(8),
-                    color: R.color.color0xffECFFFD,
-                    border: Border.all(
-                      color: R.color.color0xffA4E3DD,
-                    ),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      SvgPicture.asset(
-                        R.icons.ic_clock,
-                        width: 16,
-                        height: 16,
-                        color: R.color.color0xff239A90,
-                        fit: BoxFit.scaleDown,
-                      ),
-                      GapW(4),
-                      Text(
-                        R.string.consulting_history.tr(),
-                        style: TextStyle(
-                          fontSize: 13,
-                          // fontFamily: 'sfpro',
-                          fontWeight: FontWeight.w700,
-                          color: R.color.color0xff239A90,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ],
-            leadingIcon: IconButton(
-              splashColor: Colors.transparent,
-              highlightColor: Colors.transparent,
-              icon: Icon(
-                Icons.arrow_back,
-                color: R.color.white,
-              ),
-              onPressed: () {
-                Navigator.of(context, rootNavigator: true).pop();
-              },
-            ),
-          ),
-        ),
-        Expanded(
-          child: SmartRefresher(
-            controller: _controller,
-            onRefresh: () async {
-              final docosanToken = await AppSettings.getDocosanToken();
-              if (docosanToken.isEmpty) {
-                BotToast.closeAllLoading();
-                _controller.refreshCompleted();
-                return;
-              }
-              await _cubit.getDsmesAppointmentList(
-                  isRefresh: true, page: 1, showLoading: false);
-              _controller.refreshCompleted();
+              DsmesNavigationMixin.getNavigationKey()
+                  .currentState
+                  ?.pushNamed(NavigatorName.dsmes_booking_history, arguments: {
+                'bookingType': Const.BOOKING_TYPE_CLINIC,
+              });
             },
-            child: SingleChildScrollView(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(12, 16, 12, 12),
-                child: Column(
-                  children: [
-                    ListView.separated(
-                      physics: NeverScrollableScrollPhysics(),
-                      padding: EdgeInsets.zero,
-                      shrinkWrap: true,
-                      itemCount: _cubit.listFilteredData.length,
-                      separatorBuilder: (context, index) => GapH(16),
-                      itemBuilder: (context, index) {
-                        final data = _cubit.listFilteredData[index];
-                        return DsmesAppointmentItem(
-                          data: data,
-                          onChooseService: () async {
-                            if (isProcessing['chooseService']!) return;
-                            isProcessing['chooseService'] = true;
-                            try {
-                              await _cubit.getClinicDetail(id: data.clinicId);
-                              final appointment =
-                                  await _cubit.getDsmesAppointmentDetail(
-                                      appointmentId: data.id);
-
-                              DsmesNavigationMixin.getNavigationKey()
-                                  .currentState
-                                  ?.pushNamed(
-                                NavigatorName.dsmes_booking_detail,
-                                arguments: {
-                                  'serviceType': appointment?.mode,
-                                  'appointment': appointment,
-                                  'bookingType': Const.BOOKING_TYPE_CLINIC,
-                                },
-                              );
-                            } finally {
-                              isProcessing['chooseService'] = false;
-                            }
-                          },
-                          cubit: _cubit,
-                        );
-                      },
-                    ),
-                    _buildDiabSpecialty(),
-                  ],
-                ),
-              ),
-            ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 
@@ -594,7 +441,8 @@ class _BookingClinicPageState extends State<BookingClinicPage> with Observer {
     // examination flow and navigate to the datetime screen.
     BotToast.showLoading(allowClick: false);
 
-    final clinicId = widget.examinationClinicId ?? Const.EXAMINATION_DEFAULT_CLINIC_ID;
+    final clinicId =
+        widget.examinationClinicId ?? Const.EXAMINATION_DEFAULT_CLINIC_ID;
 
     final detailSuccess =
         await _cubit.getClinicDetail(id: clinicId, isLoading: false);
@@ -611,6 +459,8 @@ class _BookingClinicPageState extends State<BookingClinicPage> with Observer {
       examinationType: widget.examinationType,
       examinationLocation: Const.EXAMINATION_LOCATION_HOME,
       smartGoalId: widget.smartGoalId,
+      smartGoalExecuteDayTimes: widget.smartGoalExecuteDayTimes,
+      smartGoalAppointmentDate: widget.smartGoalAppointmentDate,
     );
 
     _cubit.initCreateDsmesBookingRequest(
@@ -639,6 +489,8 @@ class _BookingClinicPageState extends State<BookingClinicPage> with Observer {
       examinationType: widget.examinationType,
       examinationLocation: Const.EXAMINATION_LOCATION_CLINIC,
       smartGoalId: widget.smartGoalId,
+      smartGoalExecuteDayTimes: widget.smartGoalExecuteDayTimes,
+      smartGoalAppointmentDate: widget.smartGoalAppointmentDate,
     );
 
     // Navigate to provider page with empty specialtyId and examinationType
@@ -647,117 +499,30 @@ class _BookingClinicPageState extends State<BookingClinicPage> with Observer {
       arguments: {
         'specialtyId': 0,
         'examinationType': widget.examinationType,
+        'isExamination': true,
       },
     );
   }
 
-  _buildDiabSpecialty() {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final isTablet = constraints.maxWidth > 600;
-        final crossAxisCount = isTablet ? 3 : 2;
-
-        return GridView.builder(
-          shrinkWrap: true,
-          physics: NeverScrollableScrollPhysics(),
-          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: crossAxisCount,
-            crossAxisSpacing: 12,
-            mainAxisSpacing: 12,
-            childAspectRatio: 170 / 238,
-          ),
-          itemCount: getDiabSpecialties().length,
-          itemBuilder: (context, index) {
-            final specialty = getDiabSpecialties()[index];
-            return GestureDetector(
-              onTap: () async {
-                if (specialty.name == "Bệnh khác") {
-                  final specialties = await _cubit.getCLinicSpecialtyList();
-                  DsmesNavigationMixin.getNavigationKey()
-                      .currentState
-                      ?.pushNamed(NavigatorName.other_diseases, arguments: {
-                    "specialties": specialties,
-                    "bookingType": Const.BOOKING_TYPE_CLINIC,
-                  });
-                } else {
-                  _cubit.clearClinicProviders();
-                  final position = await AppSettings.getPositionPreferences();
-                  print('POSITION: $position');
-                  DsmesNavigationMixin.getNavigationKey()
-                      .currentState
-                      ?.pushNamed(NavigatorName.clinic_providers, arguments: {
-                    "specialtyId": specialty.id,
-                    "bookingType": Const.BOOKING_TYPE_CLINIC,
-                  });
-                }
-              },
-              child: Container(
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Stack(
-                  children: [
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(12),
-                      child: Image.asset(
-                        specialty.banner ?? '',
-                        width: double.infinity,
-                        height: double.infinity,
-                        fit: BoxFit.cover,
-                      ),
-                    ),
-                    Positioned(
-                      top: 0,
-                      left: 0,
-                      right: 0,
-                      child: Container(
-                        height: 111,
-                        padding: EdgeInsets.fromLTRB(12, 16, 8, 0),
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(12),
-                          gradient: LinearGradient(
-                            begin: Alignment.center,
-                            end: Alignment.bottomCenter,
-                            colors: [
-                              R.color.color0xffFAF0D2,
-                              R.color.color0xffFAF0D2.withOpacity(0),
-                            ],
-                            stops: [0.0, 1],
-                          ),
-                        ),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Expanded(
-                              child: Text(
-                                specialty.name,
-                                style: TextStyle(
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.w700,
-                                  color: R.color.color0xff111515,
-                                ),
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                            Icon(
-                              Icons.arrow_forward_ios,
-                              size: 16,
-                              color: R.color.color0xff111515,
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            );
-          },
-        );
-      },
-    );
+  Future<void> _onTapDiabSpecialty(ClinicSpecialty specialty) async {
+    // Picking a specialty is a normal booking: drop any examination the user
+    // backed out of, so it can't complete that activity.
+    _cubit.clearExaminationData();
+    // Docosan id 0 = backend hasn't mapped this specialty yet (BE-5). The
+    // provider search treats 0 as "no specialty" and would list unrelated
+    // clinics, so stop here.
+    if (specialty.id == 0) {
+      BotToast.showSimpleNotification(
+          title: R.string.empty_clinic_content.tr());
+      return;
+    }
+    _cubit.clearClinicProviders();
+    DsmesNavigationMixin.getNavigationKey()
+        .currentState
+        ?.pushNamed(NavigatorName.clinic_providers, arguments: {
+      "specialtyId": specialty.id,
+      "bookingType": Const.BOOKING_TYPE_CLINIC,
+    });
   }
 
   PageRoute _buildRoute(
