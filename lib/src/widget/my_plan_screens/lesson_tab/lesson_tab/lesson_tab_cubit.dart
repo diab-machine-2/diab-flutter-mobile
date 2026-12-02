@@ -69,6 +69,11 @@ class LessonTabCubit extends Cubit<LessonTabState> {
   /// yet — the page shows its skeleton instead of the empty placeholder.
   bool isLessonsLoading = false;
 
+  /// The last list request failed and there are no lessons to show: the
+  /// page offers a retry instead of the "no lessons this week" placeholder,
+  /// which read as if the library were really empty.
+  bool lessonsLoadFailed = false;
+
   List<MyLessonResponseData?>? lessonsListRoadmap;
   List<MyLessonResponseData?>? lessonsListSuggest;
 
@@ -288,6 +293,7 @@ class LessonTabCubit extends Cubit<LessonTabState> {
         await repository.getLessonsList(request);
     isLessonsLoading = false;
     apiResult.when(success: (MyLessonResponse response) {
+      lessonsLoadFailed = false;
       // Page 1 replaces the list: appending doubled every lesson when a
       // refresh (silentRefreshAll after finishing a lesson, or a pull during
       // the first load) answered on top of an existing list.
@@ -313,6 +319,9 @@ class LessonTabCubit extends Cubit<LessonTabState> {
       // });
       emit(const LessonTabSuccess());
     }, failure: (NetworkExceptions error) {
+      // Only matters while nothing is on screen: a failed refresh keeps the
+      // lessons already shown.
+      lessonsLoadFailed = lessonsList?.isNotEmpty != true;
       emit(LessonTabFailure(NetworkExceptions.getErrorMessage(error)));
     });
     emit(const LessonTabInitial());

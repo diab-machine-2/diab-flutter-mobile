@@ -564,7 +564,9 @@ class _VideoWidgetState extends State<VideoWidget> with WidgetsBindingObserver {
 
           debugPrint('[VIDEO][${_getTimestamp()}] Retrying in 1 second...');
         } else {
-          // Final attempt failed
+          // Final attempt failed. A cached YouTube stream URL may be the
+          // cause (expired / refused): "Thử lại" must extract a fresh one.
+          YoutubeVideoExtractor.invalidate(widget.url);
           if (mounted && !_isDisposed) {
             setState(() {
               isInitializing = false;
@@ -609,18 +611,15 @@ class _VideoWidgetState extends State<VideoWidget> with WidgetsBindingObserver {
       callbackByPercentVideo: widget.callbackByPercentVideo,
       percentCallbackDefault: widget.percentCallbackDefault,
       onCompleted: widget.onComplete,
+      // diaB logo thumbnail until the first play (ic_thumbnail), not the
+      // "Sống khoẻ cùng Đái tháo đường" artwork (ic_thumbnail1).
       placeHolder: Container(
         color: Colors.black,
-        child: Center(
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Image.asset(
-                R.drawable.ic_thumbnail1,
-                fit: BoxFit.cover,
-              ),
-            ],
-          ),
+        child: Image.asset(
+          R.drawable.ic_thumbnail,
+          fit: BoxFit.cover,
+          width: double.infinity,
+          height: double.infinity,
         ),
       ),
       onExitFullScreen: () {},
@@ -755,8 +754,10 @@ class _VideoWidgetState extends State<VideoWidget> with WidgetsBindingObserver {
             SizedBox(height: 16),
             Padding(
               padding: EdgeInsets.symmetric(horizontal: 16),
+              // errorMessage is technical (English, for the [VIDEO] logs);
+              // the user gets the localized message.
               child: Text(
-                errorMessage ?? 'Failed to load video',
+                R.string.video_load_error.tr(),
                 style: TextStyle(
                   color: Colors.white,
                   fontSize: 12,
