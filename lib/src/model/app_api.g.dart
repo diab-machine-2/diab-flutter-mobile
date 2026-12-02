@@ -3890,9 +3890,11 @@ class _AppApi implements AppApi {
   }
 
   @override
-  Future<BmiGetWeightLessonsResponse> getWeightLessonsSupport() async {
+  Future<BmiGetWeightLessonsResponse> getWeightLessonsSupport(
+      {String? kpi}) async {
     final _extra = <String, dynamic>{};
-    final queryParameters = <String, dynamic>{};
+    final queryParameters = <String, dynamic>{r'kpi': kpi};
+    queryParameters.removeWhere((k, v) => v == null);
     final _headers = <String, dynamic>{};
     const Map<String, dynamic>? _data = null;
     final _options = _setStreamType<BmiGetWeightLessonsResponse>(Options(

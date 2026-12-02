@@ -241,9 +241,13 @@ class WeightRepository {
 
   Future<ApiResult<List<BmiWeightLesson>>> getWeightLessonsSupport() async {
     try {
+      // Without `kpi` the backend returns a generic (non-weight) list.
       final BmiGetWeightLessonsResponse response =
-          await appClient.getWeightLessonsSupport();
-      return ApiResult.success(data: response.data ?? []);
+          await appClient.getWeightLessonsSupport(kpi: 'weight');
+      // Filter out inactive lessons (status == 2), same as glucose.
+      final lessons =
+          (response.data ?? []).where((e) => e.status != 2).toList();
+      return ApiResult.success(data: lessons);
     } catch (e) {
       return ApiResult.failure(error: NetworkExceptions.getDioException(e));
     }

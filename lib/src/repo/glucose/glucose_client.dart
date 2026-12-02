@@ -101,8 +101,10 @@ class GlucoseClient extends FetchClient {
   }
 
   Future<List<GlucoseLesson>?> fetchGlucoseLessons() async {
-    final Response response =
-        await super.fetchData(url: '/App/Lesson/LessonSupport', params: {});
+    final Response response = await super.fetchData(
+      url: '/App/Lesson/LessonSupport',
+      params: {'kpi': 'blood-sugar'},
+    );
 
     if (response.statusCode == 200) {
       final listResponse = ListResponse.fromJson(
