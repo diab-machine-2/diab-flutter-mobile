@@ -656,7 +656,9 @@ abstract class AppApi {
   Future<BmiGetWeightLessonsResponse> getWeightLessons();
 
   @GET("/App/Lesson/LessonSupport")
-  Future<BmiGetWeightLessonsResponse> getWeightLessonsSupport();
+  Future<BmiGetWeightLessonsResponse> getWeightLessonsSupport({
+    @Query("kpi") String? kpi,
+  });
 
   @GET("/App/Weight/Statistic/Bmi")
   Future<BmiStatisticalResponse> getBmiStatisticalData({
