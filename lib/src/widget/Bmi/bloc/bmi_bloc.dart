@@ -453,25 +453,35 @@ class BmiBloc extends Bloc<BmiEvent, BmiState> {
   ) async {
     emit(BmiGetWeightLessonsState(Resource.loading()));
 
-    final response = await _weightRepository.getWeightLessons();
-    final lessonsSupportResponse =
-        await _weightRepository.getWeightLessonsSupport();
+    // Fetch both lists in parallel, then emit a single state: emitting per
+    // response let one call's error/success overwrite the other's.
+    final results = await Future.wait([
+      _weightRepository.getWeightLessons(),
+      _weightRepository.getWeightLessonsSupport(),
+    ]);
 
-    response.when(
-        success: (data) {
-          _lessons = data;
-          emit(BmiGetWeightLessonsState(Resource.success(data)));
-        },
-        failure: (error) =>
-            emit(BmiGetWeightLessonsState(Resource.error(error))));
+    dynamic firstError;
+    var anySuccess = false;
+    results[0].when(
+      success: (data) {
+        _lessons = data;
+        anySuccess = true;
+      },
+      failure: (error) => firstError ??= error,
+    );
+    results[1].when(
+      success: (data) {
+        _lessonsSupport = data;
+        anySuccess = true;
+      },
+      failure: (error) => firstError ??= error,
+    );
 
-    lessonsSupportResponse.when(
-        success: (data) {
-          _lessonsSupport = data;
-          emit(BmiGetWeightLessonsState(Resource.success(data)));
-        },
-        failure: (error) =>
-            emit(BmiGetWeightLessonsState(Resource.error(error))));
+    // Each section reads its own list from the bloc, so one failed call
+    // only hides that section; report an error only when both fail.
+    emit(BmiGetWeightLessonsState(anySuccess
+        ? Resource.success(_lessons)
+        : Resource.error(firstError)));
   }
 
   void _onFetchWeightRecords(
