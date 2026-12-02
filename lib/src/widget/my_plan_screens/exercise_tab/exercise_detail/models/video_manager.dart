@@ -329,6 +329,9 @@ class VideoManager {
         if (isYouTubeLink(sourceList[currentSourceIndex].originalUrl)) {
           debugPrint(
               '[EXERCISE][${_getTimestamp()}] Re-extracting YouTube URL due to error');
+          // The failing URL may come from the extractor cache.
+          YoutubeVideoExtractor.invalidate(
+              sourceList[currentSourceIndex].originalUrl);
           final newUrl = await getMp4UrlFromYouTube(
               sourceList[currentSourceIndex].originalUrl);
           if (newUrl != null && newUrl != sourceList[currentSourceIndex].url) {
@@ -455,7 +458,7 @@ class VideoManager {
       builder: (context, snapshot) {
         return snapshot.data ?? false
             ? Container(color: R.color.black)
-            : Image.asset(R.drawable.ic_thumbnail1, fit: BoxFit.fill);
+            : Image.asset(R.drawable.ic_thumbnail, fit: BoxFit.fill);
       },
     );
   }

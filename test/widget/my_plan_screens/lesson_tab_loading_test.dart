@@ -78,6 +78,42 @@ void main() {
 
   tearDown(() => cubit.close());
 
+  test('a failed list load is a retryable error, not "no lessons"', () async {
+    final init = cubit.getInitData();
+    await pumpEventQueue();
+    repo.lessons.single.complete(
+        const ApiResult.failure(error: NetworkExceptions.noInternetConnection()));
+    await init;
+    expect(cubit.lessonsList, isEmpty);
+    expect(cubit.isLessonsLoading, isFalse);
+    expect(cubit.lessonsLoadFailed, isTrue);
+
+    // Retry (pull-to-refresh / "Thử lại") succeeds → flag cleared.
+    final retry = cubit.getLessonsList(isRefresh: true);
+    await pumpEventQueue();
+    expect(cubit.isLessonsLoading, isTrue); // skeleton, not the error
+    repo.lessons.last.complete(_lessons(3));
+    await retry;
+    expect(cubit.lessonsLoadFailed, isFalse);
+    expect(cubit.lessonsList, hasLength(3));
+  });
+
+  test('a failed refresh keeps the lessons on screen, no error state',
+      () async {
+    final init = cubit.getInitData();
+    await pumpEventQueue();
+    repo.lessons.single.complete(_lessons(2));
+    await init;
+
+    final refresh = cubit.getLessonsList(isRefresh: true);
+    await pumpEventQueue();
+    repo.lessons.last.complete(
+        const ApiResult.failure(error: NetworkExceptions.noInternetConnection()));
+    await refresh;
+    expect(cubit.lessonsList, hasLength(2));
+    expect(cubit.lessonsLoadFailed, isFalse);
+  });
+
   test('a user without a roadmap asks for week 0 (same as master)',
       () async {
     final init = cubit.getInitData();
