@@ -122,7 +122,6 @@ class _MakeQuestionPageState extends State<MakeQuestionPage> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      // BuildLessonModule(cubit: _cubit),
                       _buildQuestion(),
                       SizedBox(height: 16),
                       ImagePickerItem(cubit: _cubit),

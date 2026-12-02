@@ -13,9 +13,9 @@ import 'package:medical/src/repo/blood_pressure/bloodPressure_client.dart';
 import 'package:medical/src/utils/navigator_name.dart';
 import 'package:medical/src/widget/BloodPressure/bloodpressure_result.dto.dart';
 import 'package:medical/src/widget/helper/helper.dart';
-import 'package:medical/src/widget/helper/show_message.dart';
 import 'package:medical/src/widgets/empty_data_box.dart';
 import 'package:visibility_detector/visibility_detector.dart';
+import 'package:medical/src/widgets/api_error_placeholder.dart';
 
 typedef BloodPressureChartCallback = void Function(
     BloodPressureRangeType rangeType);
@@ -107,17 +107,38 @@ class BloodPressureChartState extends State<BloodPressureChart>
         _subscription = null;
 
         final trends = _getTrends(state.model);
-        if (trends.isEmpty) {
-          Future.delayed(Duration(milliseconds: 500)).then((value) {
-            if (!mounted) return;
-            Navigator.pushReplacementNamed(
-                context, NavigatorName.add_blood_pressure,
-                arguments: {'type': 'input'});
-          });
-        }
+        if (trends.isEmpty) _leaveIfNoDataAtAll();
       }
     });
   }
+
+  /// The selected period is empty. Readings in a wider period → stay on the
+  /// dashboard (it shows the empty box; the user can switch period). No
+  /// reading in the widest period (90 days) → replace with the BP overview
+  /// (intro), the same place Home sends a user with no BP data.
+  Future<void> _leaveIfNoDataAtAll() async {
+    if (_periodFilterType != widestPeriodFilterType) {
+      try {
+        final result = await BloodPressureClient().fetchBloodPressureInput(
+          (DateTime.now().millisecondsSinceEpoch ~/ 1000).toString(),
+          '$widestPeriodFilterType',
+          null,
+          1,
+          size: '1',
+        );
+        if (result.inputs.isNotEmpty) return;
+      } catch (_) {
+        // Unknown → stay on the dashboard rather than bounce the user.
+        return;
+      }
+    }
+    if (!mounted) return;
+    Navigator.pushReplacementNamed(
+        context, NavigatorName.blood_pressure_intro_1st_page);
+  }
+
+  /// periodFilterType 4 = 90 days, the widest the BP API accepts.
+  static const int widestPeriodFilterType = 4;
 
   void reloadData(int periodFilter, [bool isNew = false]) {
     _registerEmptyNavigation();
@@ -665,8 +686,11 @@ class BloodPressureChartState extends State<BloodPressureChart>
               periodFilterType: _periodFilterType,
             ));
           }
+          // API failed: show the error with a retry instead of an endless
+          // spinner (model stays null on error).
           if (state is BloodPressureError) {
-            Message.showToastMessage(context, state.message);
+            // No retry button: a 5xx fails the same way again.
+            return ApiErrorPlaceholder(message: state.message);
           }
 
           List<SubTrendItemModel> trends = [];

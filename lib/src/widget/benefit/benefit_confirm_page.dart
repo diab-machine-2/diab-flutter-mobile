@@ -1,4 +1,6 @@
 import 'dart:async';
+
+import 'package:bot_toast/bot_toast.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -10,12 +12,16 @@ import 'package:medical/src/app_setting/branchio_link_config.dart';
 import 'package:medical/src/model/repository/app_repository.dart';
 import 'package:medical/src/model/request/create_dsmes_booking_request.dart';
 import 'package:medical/src/model/request/dsmes_reschedule_request.dart';
+import 'package:medical/src/model/response/booking_check_response.dart';
 import 'package:medical/src/utils/const.dart';
 import 'package:medical/src/utils/date_utils.dart';
 import 'package:medical/src/utils/length_limit_text_field.dart';
 import 'package:medical/src/utils/navigator_name.dart';
 import 'package:medical/src/utils/utils.dart';
 import 'package:medical/src/widget/base/custom_appbar.dart';
+import 'package:medical/src/widget/benefit/benefit_availability_guard.dart';
+import 'package:medical/src/widget/benefit/benefit_booking_quota_gate.dart';
+import 'package:medical/src/widget/booking_clinic/helper/booking_price.dart';
 import 'package:medical/src/widget/booking_clinic/helper/vnpay_payment_service.dart';
 import 'package:medical/src/widget/dsmes_appointment/dsmes_appointment_cubit.dart';
 import 'package:medical/src/widget/dsmes_appointment/model/dsmes_appointment_model.dart';
@@ -51,12 +57,12 @@ class BenefitConfirmPage extends StatefulWidget {
   /// Originating [MyBenefitItem.itemId] when this booking started from a tap
   /// on a bundle item in `BenefitIntroduceBundlePage` — `null` for bookings
   /// started elsewhere (e.g. Home's generic booking quick actions). When set,
-  /// a successful booking marks the item used via `useBenefitService`, and
-  /// "Về trang chủ" returns to the bundle page instead of the tabbar.
+  /// "Về trang chủ" returns to the bundle page instead of the tabbar. Quota
+  /// is counted by mode via `benefitBookingUse` either way (BE-7).
   final String? itemId;
 
   /// The item's raw wire `itemType` (see `BenefitBundleItemType.resolve`),
-  /// passed through to `useBenefitService` alongside [itemId].
+  /// forwarded with [itemId].
   final int? itemType;
 
   const BenefitConfirmPage({
@@ -147,15 +153,26 @@ class _BenefitConfirmPageState extends State<BenefitConfirmPage> {
   }
 
   Widget _buildPage(BuildContext context) {
+    final isSubmitting = isProcessing['confirmBooking']!;
     return Column(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
         Expanded(
-          child: GestureDetector(
-            onTap: () => Utils.hideKeyboard(context),
-            child: Column(
-              children: [
-                DecoratedBox(
+          // Locks the form (note field, "chỉnh sửa" edit icons) while the
+          // booking request is in flight — otherwise a user can keep typing
+          // or navigate away to edit consult info after tapping confirm, and
+          // those changes are silently dropped since the request already
+          // captured a snapshot of the form when it was submitted.
+          child: AbsorbPointer(
+            absorbing: isSubmitting,
+            child: AnimatedOpacity(
+              opacity: isSubmitting ? 0.5 : 1.0,
+              duration: const Duration(milliseconds: 150),
+              child: GestureDetector(
+                onTap: () => Utils.hideKeyboard(context),
+                child: Column(
+                  children: [
+                    DecoratedBox(
                   decoration: BoxDecoration(
                     gradient: LinearGradient(
                       colors: [
@@ -188,24 +205,26 @@ class _BenefitConfirmPageState extends State<BenefitConfirmPage> {
                     ),
                   ),
                 ),
-                Expanded(
-                  child: SingleChildScrollView(
-                    child: Padding(
-                      padding: const EdgeInsets.all(12),
-                      child: Column(
-                        children: [
-                          _buildPatientInformation(),
-                          GapH(12),
-                          _buildConsultingInformation(),
-                          GapH(12),
-                          _buildVoucherAndPaymentSection(),
-                          _selectImageSection(),
-                        ],
+                    Expanded(
+                      child: SingleChildScrollView(
+                        child: Padding(
+                          padding: const EdgeInsets.all(12),
+                          child: Column(
+                            children: [
+                              _buildPatientInformation(),
+                              GapH(12),
+                              _buildConsultingInformation(),
+                              GapH(12),
+                              _buildVoucherAndPaymentSection(),
+                              _selectImageSection(),
+                            ],
+                          ),
+                        ),
                       ),
                     ),
-                  ),
+                  ],
                 ),
-              ],
+              ),
             ),
           ),
         ),
@@ -236,9 +255,12 @@ class _BenefitConfirmPageState extends State<BenefitConfirmPage> {
                       }
                       await _handleCreateBooking();
                     } finally {
-                      setState(() => isProcessing['confirmBooking'] = false);
+                      if (mounted) {
+                        setState(() => isProcessing['confirmBooking'] = false);
+                      }
                     }
                   },
+                  isLoading: isProcessing['confirmBooking']!,
                 ),
               ),
             ],
@@ -250,12 +272,39 @@ class _BenefitConfirmPageState extends State<BenefitConfirmPage> {
 
   // ─── Booking ──────────────────────────────────────────────────────────────
 
+  /// BE-7: stop before booking when the bundle has no bookings left for
+  /// this mode. Anything but a clear "not allowed" (network error, a backend
+  /// without the endpoint) lets the booking go ahead as before.
+  Future<bool> _ensureBookingQuota(String mode) async {
+    // Home / the bundle page already checked; quota can still run out in
+    // between (another device, a booking made meanwhile).
+    BotToast.showLoading();
+    final BookingCheckData? blocked;
+    try {
+      blocked = await BenefitBookingQuotaGate.blockingCheck(mode);
+    } finally {
+      BotToast.closeAllLoading();
+    }
+    if (blocked == null) return true;
+    if (!mounted) return false;
+    await BenefitQuotaDialog.show(context, check: blocked);
+    return false;
+  }
+
   Future<void> _handleCreateBooking() async {
     // Handle reschedule case
     if (widget.action == 'reschedule' && widget.appointmentId != null) {
       await _handleRescheduleBooking();
       return;
     }
+
+    // Never create a booking / open VNPay against a bundle removed
+    // server-side — the guard shows a dialog and pops back to root.
+    if (!await BenefitAvailabilityGuard.ensureAvailable()) return;
+
+    final bookingMode = AppRepository.benefitBookingMode(
+        widget.serviceType == DsmesAppointmentMode.atClinic.toString());
+    if (!await _ensureBookingQuota(bookingMode)) return;
 
     final data = _sectionAddSymptomKey.currentState?.getNote();
     String symptom = data?.note ?? '';
@@ -304,28 +353,18 @@ class _BenefitConfirmPageState extends State<BenefitConfirmPage> {
       resp = await _cubit.createDsmesPartnerDiabBooking();
     } else {
       // ── Telemedicine: smart payment routing ──────────────────────────────────
-      // Check whether any selected service has a non-zero price_discount
-      // (from saleServiceList) or a non-zero fromPrice (normal flow).
-      // price_discount == 0 (voucher covers 100%) => free, skip VNPay.
-      final saleServiceList = _cubit.selectedClinic?.saleServiceList;
+      // Amount to pay: price_discount of each sale_services item (voucher
+      // flow) or from_price of each regular service. 0 (e.g. voucher covers
+      // 100%) => free, skip VNPay.
       final selectedServiceItems =
           _cubit.createDsmesBookingRequest?.paymentInfo?.services ?? [];
+      final totalPrice = BookingPrice.total(
+        paymentInfo: _cubit.createDsmesBookingRequest?.paymentInfo,
+        clinic: _cubit.selectedClinic,
+      );
 
-      final hasPrice = selectedServiceItems.any((item) {
-        if (saleServiceList != null) {
-          // Voucher flow: check priceDiscount
-          final saleItem = saleServiceList.findByServiceId(item.id);
-          if (saleItem != null) return saleItem.priceDiscount > 0;
-        }
-        // Normal flow: check fromPrice
-        final service = _findSelectedClinicServiceById(item.id);
-        if (service == null) return false;
-        return !_isServiceFree(service);
-      });
-
-      if (hasPrice) {
+      if (totalPrice > 0) {
         // ── Paid service: open VNPay SDK ──
-        final totalPrice = _calculateTotalPrice();
         final paymentService = VNPayService(
           context: context,
           totalPrice: totalPrice,
@@ -334,6 +373,7 @@ class _BenefitConfirmPageState extends State<BenefitConfirmPage> {
           cubit: _cubit,
           itemId: widget.itemId,
           itemType: widget.itemType,
+          benefitBookingMode: bookingMode,
         );
         final initialized = await paymentService.initializePayment();
         if (initialized) {
@@ -369,14 +409,15 @@ class _BenefitConfirmPageState extends State<BenefitConfirmPage> {
 
     if (resp == null) return;
 
-    if (widget.itemId != null && widget.itemType != null) {
-      // Best-effort — never blocks the success dialog, and the repo method
-      // itself never throws (failures come back as ApiResult.failure).
-      AppRepository().useBenefitService(
-        itemId: widget.itemId!,
-        itemType: widget.itemType!,
-      );
-    }
+    // BE-7: count the booking against the bundle — from Home too, which has
+    // no itemId. Best-effort: never blocks the success dialog, and the repo
+    // method never throws.
+    AppRepository().countBenefitBooking(
+      mode: bookingMode,
+      appointmentId: resp.id.toString(),
+      itemId: widget.itemId,
+      itemType: widget.itemType,
+    );
 
     final startTime = DateFormat('HH:mm')
         .format(DateFormat('yyyy-MM-dd HH:mm').parse(resp.startTime));
@@ -705,23 +746,6 @@ class _BenefitConfirmPageState extends State<BenefitConfirmPage> {
   }
 
   // ─── Payment helpers ──────────────────────────────────────────────────────
-
-  /// Returns true when a service is free: priceType == 'free' OR both prices are zero.
-  bool _isServiceFree(ServiceData service) {
-    return service.priceType == 'free' ||
-        (service.fromPrice == 0 && service.toPrice == 0);
-  }
-
-  /// Sums up fromPrice for all selected services.
-  int _calculateTotalPrice() {
-    final services = _cubit.createDsmesBookingRequest!.paymentInfo!.services;
-    int total = 0;
-    for (final item in services) {
-      final service = _findSelectedClinicServiceById(item.id);
-      total += ((service?.fromPrice ?? 0) as num).toInt();
-    }
-    return total;
-  }
 
   /// Finds a [ServiceData] by ID from the currently selected clinic.
   ServiceData? _findSelectedClinicServiceById(dynamic id) {
@@ -1382,9 +1406,9 @@ class _BenefitConfirmPageState extends State<BenefitConfirmPage> {
     return '$weekDay, ${DateFormat('dd/MM/yyyy').format(date)}';
   }
 
-  Widget _buildButton(String text, VoidCallback onTap) {
+  Widget _buildButton(String text, VoidCallback onTap, {bool isLoading = false}) {
     return GestureDetector(
-      onTap: onTap,
+      onTap: isLoading ? null : onTap,
       child: Container(
         height: 44,
         decoration: BoxDecoration(
@@ -1401,14 +1425,24 @@ class _BenefitConfirmPageState extends State<BenefitConfirmPage> {
           ),
         ),
         child: Center(
-          child: Text(
-            text,
-            style: TextStyle(
-              color: R.color.white,
-              fontWeight: FontWeight.w700,
-              fontSize: 16,
-            ),
-          ),
+          child: isLoading
+              ? SizedBox(
+                  width: 20,
+                  height: 20,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    valueColor:
+                        AlwaysStoppedAnimation<Color>(R.color.white),
+                  ),
+                )
+              : Text(
+                  text,
+                  style: TextStyle(
+                    color: R.color.white,
+                    fontWeight: FontWeight.w700,
+                    fontSize: 16,
+                  ),
+                ),
         ),
       ),
     );

@@ -100,104 +100,66 @@ class _ExercisesNoteWithMediaState extends State<ExercisesNoteWithMedia> {
                   ),
                 ),
               ),
-              Container(
-                width: double.infinity,
-                child: Stack(
-                  clipBehavior: Clip.none,
-                  children: [
-                    TextFormField(
-                      controller: _controllerNote,
-                      maxLines: 5,
-                      minLines: 1,
-                      keyboardType: TextInputType.multiline,
-                      textInputAction: TextInputAction.done,
-                      maxLength: 250,
-                      maxLengthEnforcement: MaxLengthEnforcement.enforced,
-                      onChanged: (value) => widget.onChangedNote(value),
-                      decoration: InputDecoration(
-                        counterText: "",
-                        contentPadding: const EdgeInsets.only(
-                          right: 48, // chừa khoảng cho icon
-                          top: 8,
-                          bottom: 8,
-                        ),
-                        hintText: R.string.nhap_ghi_chu_cua_ban.tr(),
-                        hintStyle: TextStyle(
-                          fontSize: 16,
-                          color: R.color.primaryGreyColor,
-                          fontWeight: FontWeight.normal,
-                        ),
-                        // Set border khi không focus
-                        enabledBorder: UnderlineInputBorder(
-                          borderSide: BorderSide(
-                            color: R.color.color0xffDFE4E4,
-                            width: 1,
-                          ),
-                        ),
-
-                        // Set border khi focus
-                        focusedBorder: UnderlineInputBorder(
-                          borderSide: BorderSide(
-                            color: R.color.color0xffDFE4E4,
-                            width: 1,
-                          ),
-                        ),
-
-                        // Set border khi có lỗi
-                        errorBorder: UnderlineInputBorder(
-                          borderSide: BorderSide(
-                            color: R.color.color0xffDFE4E4,
-                            width: 1,
-                          ),
-                        ),
-
-                        // Set border khi có lỗi và đang focus
-                        focusedErrorBorder: UnderlineInputBorder(
-                          borderSide: BorderSide(
-                            color: R.color.color0xffDFE4E4,
-                            width: 1,
-                          ),
-                        ),
-                        // set border bottom only
-                        border: UnderlineInputBorder(
-                          borderSide: BorderSide(
-                            color: R.color.color0xffDFE4E4,
-                            width: 1,
-                          ),
-                        ),
-                      ),
+              // Same field as the other KPI notes (BloodSugar SectionAddNote):
+              // the photo button is the field's suffix icon (no longer a
+              // Positioned InkWell over the field, whose tap unfocused it) and
+              // the counter sits below the line in normal flow (it used to
+              // hang 21px outside the card, under the Confirm button).
+              TextField(
+                controller: _controllerNote,
+                style: TextStyle(
+                    color: R.color.black,
+                    fontSize: 16,
+                    fontWeight: FontWeight.w400),
+                keyboardType: TextInputType.multiline,
+                maxLength: 250,
+                maxLengthEnforcement: MaxLengthEnforcement.enforced,
+                maxLines: 10,
+                minLines: 1,
+                onChanged: (value) {
+                  widget.onChangedNote(value);
+                  setState(() {});
+                },
+                decoration: InputDecoration(
+                  hintText: R.string.nhap_ghi_chu_cua_ban.tr(),
+                  counterText: '',
+                  contentPadding: const EdgeInsets.only(bottom: 8),
+                  border: InputBorder.none,
+                  hintStyle: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w400,
+                    color: R.color.primaryGreyColor,
+                  ),
+                  suffixIcon: GestureDetector(
+                    onTap: () => showActionSheet(context),
+                    child: Image.asset(
+                      files.length >= widget.maxMedia
+                          ? R.drawable.exercise_upload_images_disable
+                          : R.drawable.ic_upload_images,
+                      width: 24,
+                      height: 24,
                     ),
-                    Positioned(
-                      top: 8,
-                      right: 8,
-                      child: InkWell(
-                        child: Image.asset(
-                          files.length == 5
-                              ? R.drawable.exercise_upload_images_disable
-                              : R.drawable.ic_upload_images,
-                          width: 24,
-                          height: 24,
-                        ),
-                        onTap: () {
-                          showActionSheet(context);
-                        },
-                      ),
-                    ),
-                    Positioned(
-                      bottom: -21,
-                      right: 0,
-                      child: Text(
-                        '${_controllerNote.text.length}/250',
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: R.color.primaryGreyColor,
-                        ),
-                      ),
-                    ),
-                  ],
+                  ),
+                  suffixIconConstraints:
+                      const BoxConstraints(maxHeight: 24, maxWidth: 24),
                 ),
               ),
-              SizedBox(height: files.isNotEmpty ? 26.5 : 16),
+              Container(height: 1, color: R.color.color0xffE5E5E5),
+              Align(
+                alignment: Alignment.centerRight,
+                child: Padding(
+                  padding: const EdgeInsets.only(top: 8.0),
+                  child: Text(
+                    '${_controllerNote.text.length}/250',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w400,
+                      color: R.color.primaryGreyColor,
+                    ),
+                  ),
+                ),
+              ),
+              SizedBox(height: files.isNotEmpty ? 16 : 0),
               files.isEmpty
                   ? Container()
                   : Container(

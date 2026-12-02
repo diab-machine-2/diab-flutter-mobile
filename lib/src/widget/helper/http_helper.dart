@@ -1,18 +1,34 @@
 import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
-import 'package:easy_localization/easy_localization.dart';
+import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:http_parser/http_parser.dart';
-import 'package:medical/res/R.dart';
 import 'package:medical/src/app_setting/app_setting.dart';
 import 'package:medical/src/modal/user/user_model.dart';
 import 'package:medical/src/utils/app_log.dart';
 import 'package:medical/src/utils/const.dart';
+import 'package:medical/src/utils/api_error.dart';
+
+// Matches the timeout convention already used by AppClient/DocosanClient
+// (lib/src/model/service/app_client.dart, docosan_client.dart) — FetchClient
+// itself never had any timeout, which meant any endpoint going through it
+// (Login/User/Notification/Medicine/...) could hang on a stalled
+// connection or an unresponsive server indefinitely.
+const _fetchClientConnectTimeout = Duration(minutes: 1);
+const _fetchClientReceiveTimeout = Duration(minutes: 1);
+const _fetchClientSendTimeout = Duration(minutes: 1);
 
 class FetchClient {
+  Dio _createDio() {
+    final dio = Dio();
+    dio.options.connectTimeout = _fetchClientConnectTimeout;
+    dio.options.receiveTimeout = _fetchClientReceiveTimeout;
+    dio.options.sendTimeout = _fetchClientSendTimeout;
+    return dio;
+  }
+
   static String get identifyBaseURL {
     // return 'is.diab.com.vn';
     //return 'id.savvycom.asia';
@@ -56,7 +72,6 @@ class FetchClient {
   }
 
   Future<Options> options() async {
-    await checkNetwork();
     final token = await AppSettings.getToken();
 
     // final userAgent = await userAgent();
@@ -76,7 +91,6 @@ class FetchClient {
   }
 
   Future<Options> options1() async {
-    await checkNetwork();
     final token = await AppSettings.getToken();
     // final userAgent = await userAgent();
     final Options option = Options(
@@ -93,7 +107,6 @@ class FetchClient {
   }
 
   Future<Options> options2() async {
-    await checkNetwork();
     final token = await AppSettings.getToken();
     // final userAgent = await userAgent();
     // print(token);
@@ -112,7 +125,6 @@ class FetchClient {
   }
 
   Future<Options> options3() async {
-    await checkNetwork();
     final Options option = Options(
         // headers: {
         //   'Authorization': 'Bearer $token',
@@ -134,7 +146,7 @@ class FetchClient {
   }) async {
     final option = await options();
     final domain = baseIdentify ? identifyBaseURL : baseURL;
-    final Dio dio = Dio();
+    final Dio dio = _createDio();
     logRequest(dio);
 
     Uri uri = Uri.https(domain, url, params);
@@ -154,7 +166,7 @@ class FetchClient {
       Map<String, String?>? params}) async {
     final option = await options3();
     final domain = baseIdentify ? identifyBaseURL : baseURL;
-    final Dio dio = Dio();
+    final Dio dio = _createDio();
     logRequest(dio);
     Response response =
         await dio.getUri(Uri.https(domain, url, params), options: option);
@@ -167,7 +179,7 @@ class FetchClient {
       Map<String, String?>? params}) async {
     final option = await options3();
     final domain = Const.DOMAIN;
-    final Dio dio = Dio();
+    final Dio dio = _createDio();
     logRequest(dio);
     return dio.getUri(Uri.https(domain, url, params), options: option);
   }
@@ -180,7 +192,7 @@ class FetchClient {
   }) async {
     final option = await options2();
     final domain = baseIdentify ? identifyBaseURL : baseURL;
-    final Dio dio = Dio();
+    final Dio dio = _createDio();
     logRequest(dio);
     Response response = await dio.postUri(
         Uri.https(
@@ -202,7 +214,7 @@ class FetchClient {
   }) async {
     final Options option = baseOption ? await options() : await options1();
     final domain = baseIdentify ? identifyBaseURL : baseURL;
-    final Dio dio = Dio();
+    final Dio dio = _createDio();
     logRequest(dio);
     Response response = await dio.postUri(
         Uri.https(
@@ -369,7 +381,7 @@ class FetchClient {
   }) async {
     final option = await options();
     final domain = baseIdentify ? identifyBaseURL : baseURL;
-    final Dio dio = Dio();
+    final Dio dio = _createDio();
     logRequest(dio);
     Console.logJson('API', url);
     Console.logJson('Request', params);
@@ -396,7 +408,7 @@ class FetchClient {
   }) async {
     final option = await options();
     final domain = baseIdentify ? identifyBaseURL : baseURL;
-    final Dio dio = Dio();
+    final Dio dio = _createDio();
     logRequest(dio);
     Response response = await dio.putUri(
         Uri.https(
@@ -445,7 +457,7 @@ class FetchClient {
       Map<String, dynamic>? params}) async {
     final option = await options();
     final domain = baseIdentify ? identifyBaseURL : baseURL;
-    final Dio dio = Dio();
+    final Dio dio = _createDio();
     logRequest(dio);
     Response response = await dio.deleteUri(
         Uri.https(
@@ -468,18 +480,27 @@ class FetchClient {
     //     error: true,
     //     logPrint: (object) {});
     // dio.interceptors.add(dioLog);
-    dio.interceptors.add(LogInterceptor(
-      request: true,
-      requestHeader: true,
-      requestBody: true,
-      responseHeader: true,
-      responseBody: true,
-      error: true,
-      logPrint: (object) {
-        print(object);
-      },
-    ));
+    // Debug builds only, like FullLogInterceptor in AppClient/DocosanClient:
+    // the request headers carry the user's Bearer token, which profile and
+    // release builds otherwise printed to logcat / the device console.
+    if (kDebugMode) {
+      dio.interceptors.add(LogInterceptor(
+        request: true,
+        requestHeader: true,
+        requestBody: true,
+        responseHeader: true,
+        responseBody: true,
+        error: true,
+        logPrint: (object) {
+          print(object);
+        },
+      ));
+    }
     dio.interceptors.add(TrackingInterceptor());
+    dio.interceptors.add(ApiTimingInterceptor());
+    // Reports 5xx to Crashlytics on production. The 5xx still comes back as
+    // a Response (callers expect that); Error.fromJson maps its message.
+    dio.interceptors.add(ServerErrorInterceptor());
   }
 
   checkNetwork() async {
@@ -489,7 +510,7 @@ class FetchClient {
         print('connected');
       }
     } on SocketException catch (_) {
-      throw R.string.error_can_not_connect_to_server.tr();
+      throw apiFailureMessage(ApiFailureKind.network);
     }
   }
 
@@ -504,6 +525,40 @@ class FetchClient {
     } on SocketException catch (_) {
       return false;
     }
+  }
+}
+
+/// Logs `[API_TIMING] <ms>ms <METHOD> <path>` for every request/response or
+/// error on completion — a permanent, single-line-per-call record of how
+/// long each endpoint actually took, independent of the verbose
+/// request/response body logging above. Grep this tag to build a
+/// slowest-endpoints report without needing to add temporary debug prints.
+class ApiTimingInterceptor extends Interceptor {
+  @override
+  void onRequest(RequestOptions options, RequestInterceptorHandler handler) {
+    options.extra['__requestStart'] = DateTime.now();
+    handler.next(options);
+  }
+
+  @override
+  void onResponse(Response response, ResponseInterceptorHandler handler) {
+    _log(response.requestOptions, statusCode: response.statusCode);
+    handler.next(response);
+  }
+
+  @override
+  void onError(DioException err, ErrorInterceptorHandler handler) {
+    _log(err.requestOptions,
+        statusCode: err.response?.statusCode, errorType: err.type);
+    handler.next(err);
+  }
+
+  void _log(RequestOptions options, {int? statusCode, DioExceptionType? errorType}) {
+    final start = options.extra['__requestStart'] as DateTime?;
+    if (start == null) return;
+    final ms = DateTime.now().difference(start).inMilliseconds;
+    final status = errorType != null ? 'ERROR($errorType)' : '$statusCode';
+    print('[API_TIMING] ${ms}ms ${options.method} ${options.path} $status');
   }
 }
 
@@ -524,7 +579,7 @@ class TrackingInterceptor extends Interceptor {
 
       final Options option = await FetchClient().options();
       final domain = FetchClient.baseURL;
-      final Dio dio = Dio();
+      final Dio dio = FetchClient()._createDio();
       await dio.postUri(Uri.https(domain, '/App/Logs'),
           data: {'content': jsonEncode(errorData)}, options: option);
     }
@@ -548,7 +603,7 @@ class TrackingInterceptor extends Interceptor {
 
       final Options option = await FetchClient().options();
       final domain = FetchClient.baseURL;
-      final Dio dio = Dio();
+      final Dio dio = FetchClient()._createDio();
       await dio.postUri(Uri.https(domain, '/App/Logs'),
           data: {'content': jsonEncode(errorData)}, options: option);
     }

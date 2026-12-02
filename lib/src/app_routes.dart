@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:medical/src/app_setting/app_setting.dart';
+import 'package:medical/src/chc/chc_booking_page.dart';
+import 'package:medical/src/chc/chc_link_parser.dart';
 import 'package:medical/src/model/repository/weight_repository.dart';
 import 'package:medical/src/model/bcb_campaign/bcb_exam_result_model.dart';
 import 'package:medical/src/model/bcb_campaign/bcb_partner_schedule_model.dart';
@@ -154,6 +156,8 @@ class AppRoutes {
             examinationClinicId: args?['examinationClinicId'],
             examinationType: args?['examinationType'],
             smartGoalId: args?['smartGoalId'],
+            smartGoalExecuteDayTimes: args?['smartGoalExecuteDayTimes'],
+            smartGoalAppointmentDate: args?['smartGoalAppointmentDate'],
           );
           break;
         }
@@ -400,6 +404,17 @@ class AppRoutes {
 
       // ~ END: Lịch dùng thuốc ~
 
+      // CHC revamp (T-332)
+      case NavigatorName.chc_booking:
+        {
+          final link = settings.arguments;
+          // Gọi không kèm link hợp lệ: trang trống an toàn (có nút back).
+          page = link is ChcLink
+              ? ChcBookingPage(link: link, parser: ChcLinkParser.fromConfig())
+              : const ChcBookingPage.invalid();
+          break;
+        }
+
       // BCB Bundle Campaign
       case NavigatorName.bcb_select_partner:
         {
@@ -507,7 +522,9 @@ class AppRoutes {
             value: bookingCubit,
             child: DsmesBookingDetail(
               serviceType: args['serviceType'] as String? ?? '',
-              appointment: args['appointment'] as DsmesAppointment,
+              appointment: args['appointment'] as DsmesAppointment?,
+              appointmentId: args['appointmentId'] as int?,
+              branchId: args['branchId'] as int?,
               bookingType: args['bookingType'] as String? ?? '',
             ),
           );
@@ -572,7 +589,9 @@ class AppRoutes {
             value: bookingCubit,
             child: BenefitBookingDetailPage(
               serviceType: args['serviceType'] as String? ?? '',
-              appointment: args['appointment'] as DsmesAppointment,
+              appointment: args['appointment'] as DsmesAppointment?,
+              appointmentId: args['appointmentId'] as int?,
+              branchId: args['branchId'] as int?,
               bookingType: args['bookingType'] as String? ?? '',
               previousRoute: args['previousRoute'] as String?,
               branchAddress: args['branchAddress'] as String?,

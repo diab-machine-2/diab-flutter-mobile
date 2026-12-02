@@ -271,7 +271,9 @@ class ExercrisesAddV2State extends State<ExercrisesAddV2>
         Expanded(
           child: SingleChildScrollView(
             controller: scrollController,
-            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+            // No keyboardDismissBehavior.onDrag (unlike the other KPI inputs
+            // it had it): on iOS the keyboard opened by tapping the note then
+            // closed again. Tapping outside a field still dismisses it.
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
             child: Column(
               children: [

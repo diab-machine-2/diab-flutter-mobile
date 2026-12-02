@@ -10,7 +10,6 @@ import 'package:medical/res/R.dart';
 import 'package:medical/src/app_setting/app_setting.dart';
 import 'package:medical/src/app_setting/app_sharing.dart';
 import 'package:medical/src/app_setting/branchio_link_config.dart';
-import 'package:medical/src/app_setting/firebase_remote_config.dart';
 import 'package:medical/src/modal/error/error_model.dart';
 import 'package:medical/src/modal/home/home_model.dart';
 import 'package:medical/src/modal/learning/learning_post_model.dart';
@@ -19,6 +18,7 @@ import 'package:medical/src/model/response/learning_post_response.dart';
 import 'package:medical/src/model/response/lesson_section_list_response.dart';
 import 'package:medical/src/model/response/smart_goal_list_reponse.dart';
 import 'package:medical/src/model/service/api_result.dart';
+import 'package:medical/src/model/service/network_exceptions.dart';
 import 'package:medical/src/repo/home/home_client.dart';
 import 'package:medical/src/repo/learning/learning_client.dart';
 import 'package:medical/src/repo/user/user_client.dart';
@@ -28,13 +28,21 @@ import 'package:medical/src/utils/navigator_name.dart';
 import 'package:medical/src/widget/helper/helper.dart';
 import 'package:medical/src/widget/helper/tracking_manager.dart';
 import 'package:medical/src/widget/home/schema/home_schema.dart';
+import 'package:medical/src/widget/home/home_mock.dart';
+import 'package:medical/src/widget/home/home_view_flags.dart';
 import 'package:medical/src/widget/my_plan_screens/activity_tab/activity_tab/models/schedule_type.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:medical/src/utils/api_error.dart';
 
 part 'home_bloc_event.dart';
 part 'home_bloc_state.dart';
 
 class HomeBloc extends Bloc<HomeEvent, HomeState> {
+  /// Set once `LearningPost/Active` answers 400/404, so later Home loads go
+  /// straight to the legacy per-position calls. Per bloc, so a 401 from an
+  /// expired session (also mapped to UnauthorizedRequest) doesn't outlive it.
+  bool _activePostsUnsupported = false;
+
   HomeBloc() : super(HomeInitial()) {
     add(FetchHome());
   }
@@ -44,6 +52,11 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
   HomeLoaded? _cached;
   bool _firstLoad = false;
   bool _hasWeightRecord = false;
+
+  /// Activities fetched from the network in this session. Until then the
+  /// card shows its loading state: cached activities belong to the day (and
+  /// app version) they were saved on, so painting them shows stale items.
+  bool _activitiesFresh = false;
 
   int get _currentWeek {
     if (AppSettings.userInfo?.ownPackage?.ownRoadmap?.currentWeek != null) {
@@ -83,17 +96,14 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
         final model =
             (AppSettings.popPrecachedHome() ?? await AppSettings.getHome());
         if (model != null) {
-          AppSettings.hasBundle = model.hasBundle;
+          AppSettings.setHasBundleFromCache(model.hasBundle);
           // if have cache
           _cached = HomeLoaded(
             model: model,
-            utilities: this.getAllUtilities(
-                full: false,
-                bcbStatus: model.bcbStatus,
-                hasBundle: model.hasBundle),
-            activities: model.activities,
+            // Not model.activities: see _activitiesFresh.
+            activities: const [],
             reminders: model.reminders,
-            activityLoading: false,
+            activityLoading: true,
             measurementLoading: false,
             reminderLoading: false,
           );
@@ -118,7 +128,10 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
       try {
         // Load measurements
         final home = await client.fetchHomes();
-        AppSettings.hasBundle = home.hasBundle;
+        // Network always wins over the cached first paint, and is persisted
+        // immediately (not only at the full saveHome() below, which a later
+        // failure in this try-block can skip).
+        AppSettings.setHasBundleFromServer(home.hasBundle);
         _hasWeightRecord =
             home.weightCard?.weight != null && home.weightCard?.weight != 0.0;
         home.inlineMeasurements = _castInlineMeasurements(home);
@@ -127,38 +140,24 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
         HomeLoaded currentState =
             (_cached?.copyWith(model: home) ?? HomeLoaded(model: home))
                 .copyWith(
-          utilities: this.getAllUtilities(
-              full: false,
-              bcbStatus: home.bcbStatus,
-              hasBundle: home.hasBundle),
           measurementLoading: false,
-          activityLoading: _firstLoad,
+          activityLoading: _firstLoad || !_activitiesFresh,
           reminderLoading: _firstLoad,
         );
         yield currentState;
 
-        // Reminders / activities / banners / news / lessons are all
-        // independent of each other and of the measurements load above —
-        // none of their handlers reads another's result. Firing all 5 here
-        // (instead of the previous yield*-per-domain chain, which made each
-        // one wait for every domain before it to fully finish) means the
-        // network calls run concurrently: total wait becomes roughly the
-        // slowest single domain instead of the sum of all 5. Each `_fetchX
-        // Patch()` call starts its network request immediately (before this
-        // line finishes), independent of when its Future is later awaited.
+        // Reminders, activities and the events & news carousel are
+        // independent of each other and of the measurements load above, so
+        // their requests run concurrently: each `_fetchXPatch()` starts its
+        // network call immediately, and the total wait is roughly the slowest
+        // one. (Home no longer shows lessons, so they aren't fetched here.)
         final remindersFuture = _fetchRemindersPatch();
         final activitiesFuture = _fetchActivitiesPatch();
-        final bannersFuture = _fetchBannersPatch();
-        final newsFuture = _fetchNewsPatch();
-        final lessonsFuture = _fetchLessonsPatch();
+        final newsAndBannersFuture = _fetchNewsAndBannersPatch();
 
-        // Apply results in the order we want the UI to update — banner and
-        // news first (previously loaded dead last, behind reminders and
-        // activities, despite appearing near the top of the screen).
-        currentState = (await bannersFuture)(currentState);
-        yield currentState;
-
-        currentState = (await newsFuture)(currentState);
+        // Events & news (one /App/LearningPost/Active call, banner + news
+        // posts merged — see _fetchNewsAndBannersPatch) apply first.
+        currentState = (await newsAndBannersFuture)(currentState);
         yield currentState;
 
         currentState = (await remindersFuture)(currentState);
@@ -167,6 +166,7 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
         yield currentState;
 
         currentState = await (await activitiesFuture)(currentState);
+        _activitiesFresh = true;
         // set "activities" data
         home.activities = currentState.activities;
         yield currentState;
@@ -182,9 +182,6 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
         // // load customer receives user
         // yield* _fetchCustomerReceivesUser();
 
-        currentState = (await lessonsFuture)(currentState);
-        yield currentState;
-
         _firstLoad = false;
         _cached = currentState;
 
@@ -194,7 +191,7 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
           await Future.delayed(Duration(seconds: timeToRetry));
         } else {
           yield HomeError(
-              message: R.string.error_can_not_connect_to_server.tr());
+              message: apiErrorMessage(e));
           break; // Break the loop if a non-retryable error occurs
         }
       }
@@ -247,6 +244,32 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
     yield patch(state as HomeLoaded);
   }
 
+  /// Today's activities, the same two lists the Program tab ("Hoạt động")
+  /// shows for today: `daily`, then the week's not-completed activities
+  /// (`activitiesNotCompleteInWeekly`, progress != 1). Not `weekly`: that is
+  /// the whole week's roadmap (with duplicates), which the Program tab no
+  /// longer shows, so Home listed lessons the Program tab didn't.
+  @visibleForTesting
+  static List<SmartGoalList> todayGoals({
+    List<SmartGoalList?>? daily,
+    List<SmartGoalList?>? notCompleteInWeek,
+  }) {
+    final result = <SmartGoalList>[];
+    final ids = <String>{};
+    void add(SmartGoalList goal) {
+      if (goal.id == null || !ids.add(goal.id!)) return;
+      result.add(goal);
+    }
+
+    for (final goal in daily ?? const <SmartGoalList?>[]) {
+      if (goal != null) add(goal);
+    }
+    for (final goal in notCompleteInWeek ?? const <SmartGoalList?>[]) {
+      if (goal != null && goal.progress != 1) add(goal);
+    }
+    return result;
+  }
+
   /// Fires the "today's activities" network call immediately and returns an
   /// applier that computes the resulting state. Split in two like this
   /// (fetch now, apply later) so `_fetchHomes()` can kick this off at the
@@ -259,10 +282,15 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
   /// dependency the original sequential code had — so that decision (and
   /// the fallback call itself) has to happen inside the applier, not in the
   /// eager part.
-  Future<Future<HomeLoaded> Function(HomeLoaded)> _fetchActivitiesPatch() async {
+  Future<Future<HomeLoaded> Function(HomeLoaded)>
+      _fetchActivitiesPatch() async {
     final repository = AppRepository();
-    final dateTime0 = DateTime.utc(
-        DateTime.now().year, DateTime.now().month, DateTime.now().day, 0, 0, 0);
+    // QA-only: `--dart-define=HOME_ACTIVITY_DAY_OFFSET=-1` loads yesterday's
+    // activities so a test account with a full day can be inspected.
+    // Defaults to 0, so release builds are unaffected.
+    const dayOffset = int.fromEnvironment('HOME_ACTIVITY_DAY_OFFSET');
+    final now = DateTime.now().add(const Duration(days: dayOffset));
+    final dateTime0 = DateTime.utc(now.year, now.month, now.day, 0, 0, 0);
     final currentDay = DateUtil.getDayInMillis(dateTime0);
 
     ApiResult<SmartGoalListReponse>? apiResult;
@@ -279,19 +307,19 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
         apiResult.when(
           success: (SmartGoalListReponse response) {
             List<HomeActivityData> combinedActivities = [];
-            if (response.data?.daily?.isNotEmpty == true ||
-                response.data?.weekly?.isNotEmpty == true) {
-              final dailyActivities = (response.data?.daily ?? [])
-                  .where((e) => e != null)
-                  .map((e) => e!)
-                  .map((e) {
+            final goals = todayGoals(
+              daily: response.data?.daily,
+              notCompleteInWeek: response.data?.activitiesNotCompleteInWeekly,
+            );
+            if (goals.isNotEmpty) {
+              combinedActivities.addAll(goals.map((e) {
                 final ScheduleType type =
                     ScheduleTypeExtend.getTypeFromIndexWithLessonData(e.type,
                         lessonData: e.lessonData,
                         lessonNested: e.lesson,
                         activityName: e.name,
                         activityDescription: e.description);
-                final activity = HomeActivityData(
+                return HomeActivityData(
                   id: e.id!,
                   icon: type.icon,
                   title: e.name ?? type.title,
@@ -299,32 +327,7 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
                   smartGoal: e,
                   description: e.description,
                 );
-                return activity;
-              }).toList();
-              combinedActivities.addAll(dailyActivities);
-              final weeklyActivities = (response.data?.weekly ?? [])
-                  .where((e) => e != null)
-                  .map((e) => e!)
-                  .map((e) {
-                final ScheduleType type =
-                    ScheduleTypeExtend.getTypeFromIndexWithLessonData(e.type,
-                        lessonData: e.lessonData,
-                        lessonNested: e.lesson,
-                        activityName: e.name,
-                        activityDescription: e.description);
-                final activity = HomeActivityData(
-                  id: e.id!,
-                  icon: type.icon,
-                  title: e.description != null
-                      ? type.title
-                      : (e.name ?? type.title),
-                  type: type,
-                  smartGoal: e,
-                  description: e.description,
-                );
-                return activity;
-              }).toList();
-              combinedActivities.addAll(weeklyActivities);
+              }));
               bool isCompletedAll = combinedActivities.isEmpty ||
                   combinedActivities
                       .every((element) => element.smartGoal.state == 1);
@@ -334,8 +337,8 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
                 activityLoading: _firstLoad && stillLoading,
               );
             } else {
-              currentState = currentState
-                  .copyWith(activityLoading: false, activities: []);
+              currentState =
+                  currentState.copyWith(activityLoading: false, activities: []);
             }
           },
           failure: (error) {
@@ -396,7 +399,9 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
   Future<HomeLoaded Function(HomeLoaded)> _fetchRemindersPatch() async {
     try {
       final remindersResponse =
-          await UserClient().fetchScheduleRemindersForHomePage();
+          (await UserClient().fetchScheduleRemindersForHomePage())
+              .where((e) => e.isActive != false)
+              .toList();
       if (remindersResponse.isNotEmpty) {
         final reminders = remindersResponse.map((e) {
           final time = DateUtil.parseTimespanToDateTime(e.time).toLocal();
@@ -429,53 +434,119 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
     }
   }
 
-  /// Fires the "featured news" network call immediately; returns a sync
-  /// applier.
-  Future<HomeLoaded Function(HomeLoaded)> _fetchNewsPatch() async {
+  /// Fetches the merged active-post list once (backend now returns banner
+  /// and news posts from the same /App/LearningPost/Active call, each
+  /// tagged with the slot(s) it belongs to via `positions`) — replaces the
+  /// old pair of position=1 (news) / position=9 (banner) requests.
+  /// Null when the call fails (or answers without `data`). An empty list
+  /// means the endpoint works but has no posts — no fallback then.
+  Future<List<LearningPostModel>?> _fetchActiveLearningPosts() async {
+    if (_activePostsUnsupported) return null;
     try {
-      final learningClient = LearningClient();
-      final newsResponse = await learningClient.fetchLearningPost(1);
-      if (newsResponse.isNotEmpty) {
-        return (HomeLoaded state) => state.copyWith(news: newsResponse);
-      }
-      return (HomeLoaded state) => state;
+      final ApiResult<LearningPostListResponse> apiResult =
+          await AppRepository().getActiveLearningPosts();
+      List<LearningPostModel>? posts;
+      apiResult.when(success: (LearningPostListResponse response) {
+        posts = response.data;
+      }, failure: (error) {
+        // 400 (mapped to UnauthorizedRequest) / 404: not deployed on this
+        // backend. Expected, so not reported; skip it for the session.
+        if (error is UnauthorizedRequest || error is NotFound) {
+          _activePostsUnsupported = true;
+        } else {
+          TrackingManager.recordError(error, null);
+        }
+      });
+      return posts;
     } catch (e, s) {
-      // Same reasoning as reminders above — the original had no try/catch
-      // here either, so a news-fetch failure used to blank the whole home
-      // screen with HomeError.
       TrackingManager.recordError(e, s);
-      return (HomeLoaded state) => state;
+      return null;
     }
   }
 
-  /// Fires the banners network call immediately; returns a sync applier.
-  Future<HomeLoaded Function(HomeLoaded)> _fetchBannersPatch() async {
+  /// Legacy per-position call (`App/LearningPost?Position=`); empty on error.
+  Future<List<LearningPostModel>> _fetchPostsAt(int position) async {
     try {
-      final ApiResult<LearningPostListResponse> apiResult =
-          await AppRepository().getBanners(position: 9);
-      List<LearningPostModel>? bannersResp;
-      apiResult.when(success: (LearningPostListResponse response) {
-        bannersResp = response.data?.map((e) => e).toList();
-      }, failure: (error) {
-        TrackingManager.recordError(error, null);
-      });
-      final banners = bannersResp ?? [];
-      if (banners.isNotEmpty) {
-        return (HomeLoaded state) => state.copyWith(banners: banners);
-      }
-      return (HomeLoaded state) => state;
+      final apiResult = await AppRepository().getBanners(position: position);
+      return apiResult.when(
+        success: (LearningPostListResponse response) => response.data ?? [],
+        failure: (error) {
+          TrackingManager.recordError(error, null);
+          return <LearningPostModel>[];
+        },
+      );
     } catch (e, s) {
       TrackingManager.recordError(e, s);
-      return (HomeLoaded state) => state;
+      return [];
     }
+  }
+
+  /// Posts of one [position], from `LearningPost/Active` or, when it fails,
+  /// the legacy per-position call.
+  Future<List<LearningPostModel>> _fetchPostsFor(int position) async {
+    final active = await _fetchActiveLearningPosts();
+    if (active == null) return _fetchPostsAt(position);
+    return active.where((p) => p.positions.contains(position)).toList();
+  }
+
+  /// Banner (9) and news (1) posts for "Sự kiện & Tin nổi bật". Falls back to
+  /// the two legacy per-position calls (banners first) when
+  /// `LearningPost/Active` fails — it isn't deployed on every backend yet
+  /// (prod answers 400, ERR-2). Legacy items may lack `positions`, so they
+  /// aren't filtered by it.
+  Future<List<LearningPostModel>> _fetchHomePosts() async {
+    final active = await _fetchActiveLearningPosts();
+    if (active != null) {
+      return active
+          .where((p) => p.positions.contains(9) || p.positions.contains(1))
+          .toList();
+    }
+    final results = await Future.wait([_fetchPostsAt(9), _fetchPostsAt(1)]);
+    return [...results[0], ...results[1]];
+  }
+
+  /// Fires the merged banners+news call immediately; returns a sync applier
+  /// that sets both fields from the one response. Used by `_fetchHomes()`.
+  Future<HomeLoaded Function(HomeLoaded)> _fetchNewsAndBannersPatch() async {
+    final posts = await _fetchHomePosts();
+    // "Sự kiện & Tin nổi bật": banner (9) and news (1) posts in one carousel,
+    // backend order kept, each post once.
+    final seen = <String>{};
+    var news =
+        posts.where((p) => p.id == null || seen.add(p.id!)).toList();
+    // QA: no posts at all (e.g. both calls fail); show sample cards.
+    if (news.isEmpty && HomeMock.enabled) news = HomeMock.samplePosts();
+    return (HomeLoaded state) =>
+        news.isEmpty ? state : state.copyWith(news: news);
+  }
+
+  /// Fires the "featured news" network call immediately; returns a sync
+  /// applier. Only reachable via the currently-unused HomeFetchNewsEvent —
+  /// `_fetchHomes()` uses the merged `_fetchNewsAndBannersPatch()` above.
+  Future<HomeLoaded Function(HomeLoaded)> _fetchNewsPatch() async {
+    final news = await _fetchPostsFor(1);
+    if (news.isNotEmpty) {
+      return (HomeLoaded state) => state.copyWith(news: news);
+    }
+    return (HomeLoaded state) => state;
+  }
+
+  /// Fires the banners network call immediately; returns a sync applier.
+  /// Only reachable via the currently-unused HomeFetchBannersEvent —
+  /// `_fetchHomes()` uses the merged `_fetchNewsAndBannersPatch()` above.
+  Future<HomeLoaded Function(HomeLoaded)> _fetchBannersPatch() async {
+    final banners = await _fetchPostsFor(9);
+    if (banners.isNotEmpty) {
+      return (HomeLoaded state) => state.copyWith(banners: banners);
+    }
+    return (HomeLoaded state) => state;
   }
 
   /// Fires the lessons network call immediately; returns a sync applier.
   Future<HomeLoaded Function(HomeLoaded)> _fetchLessonsPatch() async {
     final learningClient = LearningClient();
-    final lessonsResponse = await learningClient
-        .fetchLesson(week: _currentWeek)
-        .catchError((e, s) {
+    final lessonsResponse =
+        await learningClient.fetchLesson(week: _currentWeek).catchError((e, s) {
       TrackingManager.recordError(e, s);
       return <LessonModel>[];
     }, test: (error) => true);
@@ -522,111 +593,6 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
 
   // Stream<HomeState> _syncHealthApp() async* {}
 
-  List<HomeUtilityData> getAllUtilities(
-      {bool full = false, bool bcbStatus = false, bool hasBundle = false}) {
-    String? preOrder = FirebaseRemoteSetting.instance.utilitiesOrder;
-    final moreItem = HomeUtilityData(
-      icon: R.drawable.ic_home_more,
-      title: R.string.more.tr(),
-      slug: "xem-them",
-      navigatorName: NavigatorName.utilities,
-    );
-    final all = [
-      HomeUtilityData(
-        icon: R.drawable.ic_home_glucose_calendar,
-        title: R.string.blood_sugar_schedule_single_line.tr(),
-        slug: "lich-do-duong-huyet",
-        navigatorName: NavigatorName.schedule_glucose,
-      ),
-      HomeUtilityData(
-        icon: R.drawable.ic_home_sample_menu,
-        title: R.string.food_menu.tr(),
-        slug: "thuc-don-mau",
-        navigatorName: NavigatorName.food_menu,
-      ),
-      HomeUtilityData(
-        icon: R.drawable.ic_home_goal,
-        title: R.string.goal_setting.tr(),
-        slug: "thiet-lap-muc-tieu",
-        navigatorName: NavigatorName.goal_setting,
-      ),
-      HomeUtilityData(
-        icon: R.drawable.ic_home_peripheral,
-        title: R.string.connect_device_home.tr(),
-        slug: "ket-noi-thiet-bi",
-        navigatorName: NavigatorName.connect_device_app,
-      ),
-      HomeUtilityData(
-        icon: R.drawable.ic_home_referral,
-        title: R.string.diab_refferal.tr(),
-        slug: "moi-ban-be",
-        navigatorName: "share",
-      ),
-      HomeUtilityData(
-        icon: R.drawable.ic_home_medicine,
-        title: R.string.schedule_medicine.tr(),
-        slug: "lich-uong-thuoc",
-        navigatorName: NavigatorName.medicine_check,
-      ),
-      HomeUtilityData(
-        icon: R.drawable.ic_home_reminder,
-        title: R.string.reminder_calendar.tr(),
-        slug: "lich-nhac-nho",
-        navigatorName: NavigatorName.reminder,
-      ),
-      // HomeUtilityData(
-      //   icon: R.drawable.ic_home_reminder,
-      //   title: "Book lịch tại cơ sở y tế",
-      //   slug: "book-lich-tai-co-so-y-te",
-      //   navigatorName: NavigatorName.reminder,
-      // ),
-      HomeUtilityData(
-        icon: R.drawable.ic_home_doctor_consult,
-        title: R.string.healthy_lifestyle_consulting.tr(),
-        slug: "tu-van-song-khoe",
-        navigatorName: NavigatorName.dsmes_booking,
-      ),
-      HomeUtilityData(
-        icon: R.drawable.ic_booking_clinic,
-        title: R.string.book_medical_appointment.tr(),
-        slug: "dat-lich-kham-benh",
-        navigatorName: NavigatorName.booking_clinic,
-      ),
-      HomeUtilityData(
-        icon: R.drawable.ic_booking_doctor,
-        title: R.string.kham_tu_xa.tr(),
-        slug: "kham-tu-xa",
-        navigatorName: NavigatorName.booking_doctor,
-      ),
-      if (bcbStatus && hasBundle == true)
-        HomeUtilityData(
-          icon: R.drawable.ic_lab_result,
-          title: R.string.bcb_medical_examination_result.tr(),
-          slug: "ket-qua-kham",
-          navigatorName: NavigatorName.view_test_result,
-        ),
-    ];
-
-    if (preOrder?.isNotEmpty == true) {
-      final preOrderSlug =
-          preOrder!.split(",").where((e) => e.trim().isNotEmpty).toList();
-      // Filter to only include items that exist in preOrderSlug
-      final filteredAll =
-          all.where((item) => preOrderSlug.contains(item.slug)).toList();
-      filteredAll.sort((a, b) {
-        final aIndex = preOrderSlug.indexOf(a.slug);
-        final bIndex = preOrderSlug.indexOf(b.slug);
-        if (aIndex == -1) return 1;
-        if (bIndex == -1) return -1;
-        return aIndex - bIndex;
-      });
-
-      return full ? filteredAll : [...filteredAll.take(7), moreItem];
-    }
-
-    return full ? all : [...all.take(7), moreItem];
-  }
-
   List<HomeMeasurementIndex> getAllMeasurements() {
     String weightNavigatorName =
         _hasWeightRecord ? NavigatorName.bmiInputPage : NavigatorName.add_bmi;
@@ -634,25 +600,25 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
     return [
       HomeMeasurementIndex(
         title: R.string.duong_huyet.tr(),
-        icon: R.drawable.ic_home_measurement_glucose,
+        icon: R.icons.ic_nv_duong_huyet,
         navigatorName: NavigatorName.add_blood_sugar_new,
         args: {'type': 'input'},
       ),
       HomeMeasurementIndex(
         title: R.string.huyet_ap.tr(),
-        icon: R.drawable.ic_home_measurement_blood,
+        icon: R.icons.ic_nv_huyet_ap,
         navigatorName: NavigatorName.add_blood_pressure,
         args: {'type': 'input', 'id': null},
       ),
       HomeMeasurementIndex(
         title: R.string.van_dong.tr(),
-        icon: R.drawable.ic_home_measurement_exercise,
+        icon: R.icons.ic_nv_van_dong,
         navigatorName: NavigatorName.exercrise_onboarding,
         // args: {'type': 'input'},
       ),
       HomeMeasurementIndex(
         title: R.string.dinh_duong.tr(),
-        icon: R.drawable.ic_home_measurement_nutrition,
+        icon: R.icons.ic_nv_dinh_duong,
         navigatorName: NavigatorName.add_food,
         args: {'type': 'input'},
       ),
@@ -664,13 +630,13 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
       // ),
       HomeMeasurementIndex(
         title: R.string.hba1c.tr(),
-        icon: R.drawable.ic_home_measurement_hb1ac,
+        icon: R.icons.ic_nv_hba1c,
         navigatorName: NavigatorName.add_hba1c,
         args: {'type': 'input', 'id': null},
       ),
       HomeMeasurementIndex(
         title: R.string.can_nang.tr(),
-        icon: R.drawable.ic_home_measurement_weight,
+        icon: R.icons.ic_nv_can_nang,
         navigatorName: weightNavigatorName,
         args: {'type': 'input'},
       ),
@@ -809,15 +775,17 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
     // print('  isDefaultValue: $isDefaultValue');
 
     final haveBloodPressure = systolic != null &&
-        systolic > 0 &&
-        diastolic != null &&
-        diastolic > 0 &&
-        hasValidDateTime 
+            systolic > 0 &&
+            diastolic != null &&
+            diastolic > 0 &&
+            hasValidDateTime
         // &&
         // !isDefaultValue
         ;
 
     print('  haveBloodPressure: $haveBloodPressure');
+    final haveRecentBloodPressure = haveBloodPressure &&
+        HomeViewFlags.hasRecentBloodPressure(model);
     final bloodPressure = HomeMeasurementData(
       title: R.string.huyet_ap.tr(),
       titleColor: haveBloodPressure ? _haveValueTitleColor : _noValueTitleColor,
@@ -839,10 +807,12 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
               ? _convertHexStringToInt(model.bloodPressureIndex.colorDiastolic!)
               : null,
       unit: model?.bloodPressureIndex.unit ?? "mmHg",
-      navigatorName: haveBloodPressure
+      // Value shown whatever its age; the dashboard only covers 90 days, so
+      // an older reading routes like "no data" (Home opens the BP intro).
+      navigatorName: haveRecentBloodPressure
           ? NavigatorName.detail_blood_pressure
           : NavigatorName.add_blood_pressure,
-      args: haveBloodPressure ? null : {'type': 'input'},
+      args: haveRecentBloodPressure ? null : {'type': 'input'},
     );
 
     // Exercise
@@ -868,7 +838,8 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
 
     // Nutrition (Food)
     final double displayEnergy = model?.energyCard?.consumedEnergy ?? 0;
-    final haveNutrition = displayEnergy > 0;
+    final haveNutrition =
+        model != null && HomeViewFlags.hasRecentNutrition(model);
     final nutrition = HomeMeasurementData(
       title: R.string.dinh_duong.tr(),
       titleColor: haveNutrition ? _haveValueTitleColor : _noValueTitleColor,

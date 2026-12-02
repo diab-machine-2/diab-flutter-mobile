@@ -25,6 +25,7 @@ import 'package:pull_to_refresh/pull_to_refresh.dart';
 import '../../my_plan/my_plan.dart';
 import '../lesson_detail/lesson_detail.dart';
 import 'lesson_tab.dart';
+import 'lesson_tab_skeleton.dart';
 
 /// Recommendation filter chip: type index -> localized label lambda.
 final Map<int, String Function()> _recommendationChipLabels = {
@@ -56,10 +57,7 @@ class _LessonTabPageState extends State<LessonTabPage>
   int currentPageRoad = 1;
   int currentPageSuggest = 1;
   bool isLoading = false;
-  bool _didShowInitialBotToast = false;
 
-  /// True while BotToast loading overlay is shown (kept in sync with show/close calls).
-  bool _botToastLessonLoadingVisible = false;
 
   @override
   void initState() {
@@ -70,29 +68,41 @@ class _LessonTabPageState extends State<LessonTabPage>
     _cubit = LessonTabCubit(appRepository, _myPlanCubit);
     // Trigger loads after the first frame so BlocConsumer listeners are mounted.
     WidgetsBinding.instance.addPostFrameCallback((_) async {
-      // Ensure the first navigation always shows bot loading.
-      if (!_didShowInitialBotToast) {
-        _didShowInitialBotToast = true;
-        _setBotToastLessonLoadingVisible(true);
-        BotToast.showLoading();
-      }
-      // Await main list first so getRecommendationLessons cannot emit Initial/Success
-      // while lessons are still loading (which briefly showed the empty placeholder).
-      await _cubit.getInitData();
-      await _cubit.getForYouLessons();
-      await _cubit.getRecommendationLessons(type: 0);
+      // This page is itself built lazily — the very first time it's inserted
+      // into the tree is often *because* a lesson deep link/notification just
+      // forced a jump to this tab. In that case a pending lessonId is already
+      // waiting, and it must not sit behind the list load below (getInitData
+      // alone was measured at ~1.3-1.5s on a first visit): the deep link's
+      // own NAVIGATE_TO_LESSON_DETAIL notification fires before this widget
+      // even exists, so update() below never sees it for this first build —
+      // this is the only place that can catch it in time.
+      _checkExistLessonId();
+
+      // The three sections load in parallel, each behind its own skeleton
+      // (no global loading overlay). The empty placeholder now follows
+      // isLessonsLoading rather than the last emitted state, so a section
+      // finishing first can't flash "no lessons" any more.
+      await Future.wait([
+        _cubit.getInitData(),
+        _cubit.getForYouLessons(),
+        _cubit.getRecommendationLessons(type: 0),
+      ]);
     });
 
-    _lessonScrollController.addListener(() {
-      if (_lessonScrollController.position.pixels ==
-          _lessonScrollController.position.maxScrollExtent) {
-        if (_cubit.currentLessonTypeIndex == 0) {
-          _cubit.getInitData(currentPage: ++currentPageRoad);
-        } else {
-          _cubit.getInitData(currentPage: ++currentPageSuggest);
-        }
-      }
-    });
+    // Load-more paused: page 1 asks for size 1000 and already returns every
+    // lesson (248/248 on prod), so page 2 always came back empty after a ~3s
+    // request each time the list reached the bottom. Re-enable together with
+    // a smaller page size if the list is ever paginated.
+    // _lessonScrollController.addListener(() {
+    //   if (_lessonScrollController.position.pixels ==
+    //       _lessonScrollController.position.maxScrollExtent) {
+    //     if (_cubit.currentLessonTypeIndex == 0) {
+    //       _cubit.getInitData(currentPage: ++currentPageRoad);
+    //     } else {
+    //       _cubit.getInitData(currentPage: ++currentPageSuggest);
+    //     }
+    //   }
+    // });
   }
 
   @override
@@ -117,30 +127,39 @@ class _LessonTabPageState extends State<LessonTabPage>
       _cubit.silentRefreshAll();
     }
     if (notifyName == Const.NAVIGATE_TO_LESSON_DETAIL) {
+      // Navigate immediately off the lessonId alone — it doesn't depend on
+      // lessonsList. Previously this awaited the full tab list fetch first,
+      // adding ~1.3s of dead wait before a deep-linked/notification lesson
+      // could open. When lessonsList is still null, kick the tab's own load
+      // off in the background (unawaited) so the Library tab has data ready
+      // by the time the user backs out of lesson_detail into it.
       if (_cubit.lessonsList == null) {
-        await _cubit.getInitData(isRefresh: true, showCurrentWeek: false);
-        _setBotToastLessonLoadingVisible(true);
-        BotToast.showLoading();
-      } else {
-        _checkExistLessonId();
+        _cubit.getInitData(isRefresh: true, showCurrentWeek: false);
       }
+      _checkExistLessonId();
     }
   }
 
-  void _setBotToastLessonLoadingVisible(bool visible) {
-    if (_botToastLessonLoadingVisible == visible) return;
-    setState(() => _botToastLessonLoadingVisible = visible);
-  }
-
-  _checkExistLessonId() async {
+  /// Pushes the pending deep-linked lesson, if any. Returns true when it
+  /// navigated.
+  bool _checkExistLessonId() {
     final String? lessonId = BranchioLinkConfig.instance.lessonId;
-    if (lessonId != null) {
-      Navigator.pushNamed(context, NavigatorName.lesson_detail, arguments: {
-        'lessonId': lessonId,
-        'lessonType': PlanType.lesson.planTypeIndex,
-      });
-      BranchioLinkConfig.instance.removeLessonId();
-    }
+    if (lessonId == null) return false;
+    Navigator.pushNamed(context, NavigatorName.lesson_detail, arguments: {
+      'lessonId': lessonId,
+      'lessonType': PlanType.lesson.planTypeIndex,
+    });
+    BranchioLinkConfig.instance.removeLessonId();
+    // TabbarV2's own NAVIGATE_TO_LESSON_DETAIL handler only jumps the
+    // bottom tab bar to Library when it runs before this page consumes
+    // the id (observer order is LIFO — see Observable.notifyObservers).
+    // When this page was already mounted/kept-alive from an earlier visit,
+    // it runs first and clears the id before TabbarV2's turn, so the tab
+    // indicator is left stale. Re-broadcast the dedicated tab-switch event
+    // here so the indicator stays in sync regardless of observer order.
+    Observable.instance
+        .notifyObservers([], notifyName: Const.NAVIGATE_TO_LESSON_TAB);
+    return true;
   }
 
   void _scrollToWidget(GlobalKey key) {
@@ -181,15 +200,14 @@ class _LessonTabPageState extends State<LessonTabPage>
               _scrollToWidget(_lessonTabBottomLoadingKey);
             });
           } else if (state is LessonTabLoading) {
-            if (!_didShowInitialBotToast) {
-              _setBotToastLessonLoadingVisible(true);
+            // An empty list shows the skeleton instead; the overlay is only
+            // for reloads over content already on screen.
+            if (_cubit.lessonsList?.isNotEmpty == true) {
               BotToast.showLoading();
             }
           } else {
             if (state is! LessonTabWeekChanged) {
               BotToast.closeAllLoading();
-              _setBotToastLessonLoadingVisible(false);
-              _didShowInitialBotToast = false;
               setState(() {
                 isLoading = false;
               });
@@ -307,6 +325,10 @@ class _LessonTabPageState extends State<LessonTabPage>
                             top: false,
                             child: SmartRefresher(
                               controller: _controller,
+                              // No pull while the first load is running: the
+                              // side sections finishing would end the
+                              // indicator before the main list arrives.
+                              enablePullDown: !_cubit.isLessonsLoading,
                               scrollController: _lessonScrollController,
                               onRefresh: () {
                                 currentPageRoad = 1;
@@ -317,22 +339,22 @@ class _LessonTabPageState extends State<LessonTabPage>
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    _buildForYouSection(),
+                                    // Whether a user has personalised lessons
+                                    // isn't known up front (a basic member
+                                    // gets 132 on prod), so the skeleton
+                                    // always shows; on an empty or failed
+                                    // answer the section folds away instead
+                                    // of the page jumping.
+                                    AnimatedSize(
+                                      duration:
+                                          const Duration(milliseconds: 250),
+                                      curve: Curves.easeOutCubic,
+                                      alignment: Alignment.topCenter,
+                                      child: _buildForYouSection(),
+                                    ),
                                     if (_cubit.lessonsList!.isEmpty)
-                                      (state is LessonTabLoading)
-                                          ?
-                                          // SizedBox(
-                                          //     height: 220.h,
-                                          //     width: double.infinity,
-                                          //     child: Center(
-                                          //       child:
-                                          //           CircularProgressIndicator(
-                                          //         color: R.color
-                                          //             .greenGradientBottom,
-                                          //       ),
-                                          //     ),
-                                          //   )
-                                          const SizedBox.shrink()
+                                      _cubit.isLessonsLoading
+                                          ? const LessonModulesSkeleton()
                                           : (state is LessonTabWeekChanged)
                                               ? Container()
                                               : _buildEmptyLessonList()
@@ -554,15 +576,7 @@ class _LessonTabPageState extends State<LessonTabPage>
           ),
           const SizedBox(height: 8),
           if (_cubit.isForYouLoading)
-            SizedBox(
-              width: MediaQuery.of(context).size.width,
-              height: 130,
-              child: Center(
-                child: CircularProgressIndicator(
-                  color: R.color.greenGradientBottom,
-                ),
-              ),
-            )
+            const LessonCardRowSkeleton()
           else
             SizedBox(
               height: 262,
@@ -642,6 +656,7 @@ class _LessonTabPageState extends State<LessonTabPage>
                   color: Colors.transparent,
                   child: InkWell(
                     onTap: () {
+                      if (isActive && !_cubit.hasRecommendationError) return;
                       _cubit.getRecommendationLessons(type: index);
                     },
                     borderRadius: BorderRadius.circular(200),
@@ -677,19 +692,13 @@ class _LessonTabPageState extends State<LessonTabPage>
           if (_cubit.isRecommendationLoading)
             KeyedSubtree(
               key: _recommendationLoadingKey,
-              child: Container(
-                width: MediaQuery.of(context).size.width,
-                height: 130,
-                padding: const EdgeInsets.symmetric(vertical: 16),
-                color: Colors.transparent,
-                child: Align(
-                  alignment: Alignment.center,
-                  child: CircularProgressIndicator(
-                    color: R.color.greenGradientBottom,
-                  ),
-                ),
+              child: const Padding(
+                padding: EdgeInsets.only(top: 8),
+                child: LessonRecommendationSkeleton(),
               ),
             )
+          else if (_cubit.hasRecommendationError)
+            _buildRecommendationError()
           else
             ...List.generate(
               lessons.length,
@@ -726,6 +735,38 @@ class _LessonTabPageState extends State<LessonTabPage>
     );
   }
 
+  /// Selected chip failed with nothing to show — retry in place.
+  Widget _buildRecommendationError() {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 24, 16, 8),
+      child: Column(
+        children: [
+          Text(
+            R.string.recommendation_load_failed.tr(),
+            style: TextStyle(
+              color: R.color.captionColorGray,
+              fontSize: 14,
+              fontWeight: FontWeight.w400,
+            ),
+            textAlign: TextAlign.center,
+          ),
+          const SizedBox(height: 4),
+          TextButton(
+            onPressed: () => _cubit.getRecommendationLessons(),
+            child: Text(
+              R.string.retry.tr(),
+              style: TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w600,
+                color: R.color.color0xff239A90,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   void animateToIndex(int index, {bool refresh = true}) {
     if (_cubit.weekStatesList.isEmpty) return;
     if (index < 0) {
@@ -752,7 +793,9 @@ class _LessonTabPageState extends State<LessonTabPage>
   Widget _buildEmptyLessonList() {
     return Column(
       children: [
-        SizedBox(height: 70.h),
+        // 24 (was 70): with "Dành cho bạn" above, 70 pushed the message
+        // under the bottom nav on a typical phone.
+        SizedBox(height: 24.h),
         if (_cubit.isFiltering)
           Image.asset(
             R.drawable.img_lesson_locked,
@@ -793,6 +836,10 @@ class _LessonTabPageState extends State<LessonTabPage>
             textAlign: TextAlign.center,
           ),
         ),
+        // The tab bar Scaffold uses extendBody, so the curved bottom nav
+        // (56 + its raised button) overlaps the page: keep the text clear of
+        // it, same clearance as the activity tab.
+        SizedBox(height: MediaQuery.of(context).padding.bottom + 75),
       ],
     );
   }

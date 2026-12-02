@@ -1,5 +1,16 @@
 class Const {
-  static const String ENVIRONMENT_DEFAULT = "product"; //product or staging or dev
+  // product or staging or dev. CI (.github/workflows/ios-build.yml) sed-rewrites
+  // the string literal on the next line to pick the build env — keep it a plain
+  // single-line literal or the CI env switch silently stops working.
+  static const String _ENVIRONMENT_DEFAULT = "product";
+
+  // Override per run for QA with `--dart-define=APP_ENV=staging`.
+  static const String ENVIRONMENT_DEFAULT =
+      String.fromEnvironment('APP_ENV', defaultValue: _ENVIRONMENT_DEFAULT);
+
+  // Numeric App Store id (apps.apple.com/app/id<ID>). Android uses the
+  // runtime package name instead. White-label builds must change this.
+  static const String IOS_APP_STORE_ID = "1569353448";
 
   static const String IS_DOMAIN = "is.diab.com.vn";
   static const String IS_DOMAIN_STAGING = "is.staging.diab.com.vn";

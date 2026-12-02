@@ -18,6 +18,11 @@ class LearningPostModel {
   final String? partnerName;
   final String createDatetime;
   final List<LearningPostTagMappings> learningPostTagMappings;
+  // From the merged /App/LearningPost/Active endpoint: a post can be pinned
+  // to more than one slot (e.g. both the banner carousel and the news list),
+  // so callers filter this client-side instead of the backend returning one
+  // list per slot.
+  final List<int> positions;
   // Webinar fields
   final String? accountId;
   final bool? eventType;
@@ -31,6 +36,9 @@ class LearningPostModel {
   final String? lessonId; // ID of the lesson for replay
   final LessonSectionListResponseData? lesson; // Lesson data for replay
   final Doctor? doctor; // Doctor information
+  // BE-4: null on a backend that doesn't serve them yet.
+  final int? readingTime; // minutes
+  final int? viewCount;
 
   const LearningPostModel({
     required this.id,
@@ -41,6 +49,7 @@ class LearningPostModel {
     required this.enableLink,
     required this.createDatetime,
     required this.learningPostTagMappings,
+    this.positions = const [],
     this.imagePartnerUrl,
     this.imageBannerUrl,
     this.partnerName,
@@ -57,6 +66,8 @@ class LearningPostModel {
     this.lessonId,
     this.lesson,
     this.doctor,
+    this.readingTime,
+    this.viewCount,
   });
   @override
   factory LearningPostModel.fromJson(Map<String, dynamic> json) {
@@ -77,6 +88,13 @@ class LearningPostModel {
       partnerName: json['partnerName'],
       createDatetime: json['createDatetime']?.toString() ?? '',
       learningPostTagMappings: _learningPostTagMappings,
+      positions: json['positions'] is List
+          ? (json['positions'] as List)
+              .map((e) =>
+                  e is Map ? (e['position'] as num?)?.toInt() : null)
+              .whereType<int>()
+              .toList()
+          : const <int>[],
       imageUrl: json['imageUrl'] != null && json['imageUrl'] is Map
           ? ImagesModel.fromJson(json['imageUrl'] as Map<String, dynamic>)
           : const ImagesModel(id: null, url: null),
@@ -112,6 +130,8 @@ class LearningPostModel {
       doctor: json['doctor'] != null && json['doctor'] is Map
           ? Doctor.fromJson(json['doctor'] as Map<String, dynamic>)
           : null,
+      readingTime: (json['readingTime'] as num?)?.toInt(),
+      viewCount: (json['viewCount'] as num?)?.toInt(),
     );
   }
 
@@ -139,11 +159,14 @@ class LearningPostModel {
       'learningPostTagMappings': learningPostTagMappings
           .map((tag) => {'id': tag.id, 'name': tag.name, 'type': tag.type})
           .toList(),
+      'positions': positions.map((p) => {'position': p}).toList(),
       'accountId': accountId,
       'eventType': eventType,
       'eventJoinCount': eventJoinCount,
       'eventTime': eventTime,
       'eventDate': eventDate,
+      'readingTime': readingTime,
+      'viewCount': viewCount,
       'isJoin': isJoin,
       'eventAddress': eventAddress,
       'account': account?.toJson(),

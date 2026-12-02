@@ -16,6 +16,7 @@ import 'package:medical/src/repo/food/food_client.dart';
 import 'package:meta/meta.dart';
 import 'package:medical/src/modal/error/error_model.dart';
 import 'package:easy_localization/easy_localization.dart';
+import 'package:medical/src/utils/api_error.dart';
 part 'food_bloc_event.dart';
 part 'food_bloc_state.dart';
 
@@ -93,7 +94,7 @@ class FoodBloc extends Bloc<FoodEvent, FoodState> {
       if (e is Error) {
         yield FoodError(message: e.message);
       } else {
-        yield FoodError(message: R.string.error_can_not_connect_to_server.tr());
+        yield FoodError(message: apiErrorMessage(e));
       }
     }
   }
@@ -107,7 +108,7 @@ class FoodBloc extends Bloc<FoodEvent, FoodState> {
       if (e is Error) {
         yield FoodError(message: e.message);
       } else {
-        yield FoodError(message: R.string.error_can_not_connect_to_server.tr());
+        yield FoodError(message: apiErrorMessage(e));
       }
     }
   }
@@ -121,7 +122,7 @@ class FoodBloc extends Bloc<FoodEvent, FoodState> {
       if (e is Error) {
         yield FoodError(message: e.message);
       } else {
-        yield FoodError(message: R.string.error_can_not_connect_to_server.tr());
+        yield FoodError(message: apiErrorMessage(e));
       }
     }
   }
@@ -135,7 +136,7 @@ class FoodBloc extends Bloc<FoodEvent, FoodState> {
       if (e is Error) {
         yield FoodError(message: e.message);
       } else {
-        yield FoodError(message: R.string.error_can_not_connect_to_server.tr());
+        yield FoodError(message: apiErrorMessage(e));
       }
     }
   }
@@ -159,7 +160,7 @@ class FoodBloc extends Bloc<FoodEvent, FoodState> {
       if (e is Error) {
         yield FoodError(message: e.message);
       } else {
-        yield FoodError(message: R.string.error_can_not_connect_to_server.tr());
+        yield FoodError(message: apiErrorMessage(e));
       }
     }
   }
@@ -187,7 +188,7 @@ class FoodBloc extends Bloc<FoodEvent, FoodState> {
       if (e is Error) {
         yield FoodError(message: e.message);
       } else {
-        yield FoodError(message: R.string.error_can_not_connect_to_server.tr());
+        yield FoodError(message: apiErrorMessage(e));
       }
     }
   }
@@ -211,7 +212,7 @@ class FoodBloc extends Bloc<FoodEvent, FoodState> {
       if (e is Error) {
         yield FoodError(message: e.message);
       } else {
-        yield FoodError(message: R.string.error_can_not_connect_to_server.tr());
+        yield FoodError(message: apiErrorMessage(e));
       }
     }
   }
@@ -225,7 +226,7 @@ class FoodBloc extends Bloc<FoodEvent, FoodState> {
       if (e is Error) {
         yield FoodError(message: e.message);
       } else {
-        yield FoodError(message: R.string.error_can_not_connect_to_server.tr());
+        yield FoodError(message: apiErrorMessage(e));
       }
     }
   }
@@ -239,7 +240,7 @@ class FoodBloc extends Bloc<FoodEvent, FoodState> {
       if (e is Error) {
         yield FoodError(message: e.message);
       } else {
-        yield FoodError(message: R.string.error_can_not_connect_to_server.tr());
+        yield FoodError(message: apiErrorMessage(e));
       }
     }
   }
@@ -256,7 +257,7 @@ class FoodBloc extends Bloc<FoodEvent, FoodState> {
       if (e is Error) {
         yield FoodError(message: e.message);
       } else {
-        yield FoodError(message: R.string.error_can_not_connect_to_server.tr());
+        yield FoodError(message: apiErrorMessage(e));
       }
     }
   }
@@ -273,12 +274,12 @@ class FoodBloc extends Bloc<FoodEvent, FoodState> {
       if (e is Error) {
         yield FoodError(message: e.message);
       } else {
-        yield FoodError(message: R.string.error_can_not_connect_to_server.tr());
+        yield FoodError(message: apiErrorMessage(e));
       }
     }
   }
 
-  static Map<String, double> _emptyNutrientPercentMap() => {
+  static Map<String, double?> _emptyNutrientPercentMap() => {
         'carb': 0,
         'protein': 0,
         'fat': 0,
@@ -476,23 +477,10 @@ class FoodBloc extends Bloc<FoodEvent, FoodState> {
       NutritionSummaryModel summary;
       try {
         summary = await client.fetchNutritionSummary(range);
-      } catch (_) {
-        yield FoodNutritionOverviewLoaded(
-          periodFilterType: range,
-          trendItems: const [],
-          energyGoal: energyGoal,
-          perMealThreshold: perMealThreshold,
-          distributeModel: const FoodDistributeModel(
-            legends: [],
-            energyChart: [],
-            carbChart: [],
-          ),
-          balancedCount: 0,
-          totalMealCount: 0,
-          targetKcal: targetKcal,
-          nutrientPercent: _emptyNutrientPercentMap(),
-          aiAdvice: null,
-        );
+      } catch (e) {
+        // Used to yield an empty overview, which the screen showed as "no
+        // data in the last N days" while offline or on a 5xx.
+        yield FoodError(message: apiErrorMessage(e));
         return;
       }
 
@@ -532,7 +520,7 @@ class FoodBloc extends Bloc<FoodEvent, FoodState> {
       if (e is Error) {
         yield FoodError(message: e.message);
       } else {
-        yield FoodError(message: R.string.error_can_not_connect_to_server.tr());
+        yield FoodError(message: apiErrorMessage(e));
       }
     }
   }
@@ -577,7 +565,7 @@ class FoodBloc extends Bloc<FoodEvent, FoodState> {
       if (e is Error) {
         yield FoodError(message: e.message);
       } else {
-        yield FoodError(message: R.string.error_can_not_connect_to_server.tr());
+        yield FoodError(message: apiErrorMessage(e));
       }
     }
   }
@@ -595,7 +583,7 @@ class FoodBloc extends Bloc<FoodEvent, FoodState> {
       if (e is Error) {
         yield FoodError(message: e.message);
       } else {
-        yield FoodError(message: R.string.error_can_not_connect_to_server.tr());
+        yield FoodError(message: apiErrorMessage(e));
       }
     }
   }
@@ -616,7 +604,7 @@ class FoodBloc extends Bloc<FoodEvent, FoodState> {
       if (e is Error) {
         yield FoodError(message: e.message);
       } else {
-        yield FoodError(message: R.string.error_can_not_connect_to_server.tr());
+        yield FoodError(message: apiErrorMessage(e));
       }
     }
   }
@@ -638,7 +626,7 @@ class FoodBloc extends Bloc<FoodEvent, FoodState> {
       if (e is Error) {
         yield FoodError(message: e.message);
       } else {
-        yield FoodError(message: R.string.error_can_not_connect_to_server.tr());
+        yield FoodError(message: apiErrorMessage(e));
       }
     }
   }
@@ -685,7 +673,7 @@ class FoodBloc extends Bloc<FoodEvent, FoodState> {
       if (e is Error) {
         yield FoodError(message: e.message);
       } else {
-        yield FoodError(message: R.string.error_can_not_connect_to_server.tr());
+        yield FoodError(message: apiErrorMessage(e));
       }
     }
   }
