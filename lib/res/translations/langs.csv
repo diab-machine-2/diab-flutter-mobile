@@ -1853,3 +1853,6 @@ error_system_problem,Hệ thống đang gặp sự cố,The system is having a p
 ai_assistant_busy,Trợ lý Sống khoẻ đang nhận quá nhiều yêu cầu. Vui lòng thử lại sau nhé!,The Health Assistant is receiving too many requests. Please try again later!,
 chc_booking_title,Đặt lịch khám sức khỏe,Health check-up booking,
 chc_load_error,Không tải được trang. Vui lòng kiểm tra kết nối và thử lại.,Could not load the page. Please check your connection and try again.,
+video_load_error,Không tải được video. Vui lòng kiểm tra kết nối và thử lại.,Could not load the video. Please check your connection and try again.,
+lesson_list_load_failed,Chưa tải được bài học,Lessons could not be loaded,
+lesson_list_pull_to_reload,Vuốt xuống để tải lại nhé!,Pull down to reload.,
