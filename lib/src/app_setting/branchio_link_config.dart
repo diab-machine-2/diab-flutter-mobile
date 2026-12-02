@@ -36,6 +36,7 @@ class BranchioLinkConfig {
       BranchioLinkConfig._privateConstructor();
 
   StreamSubscription? _subLink;
+  bool _isDeepLinkHandlerSetUp = false;
   String? _courseId;
   String? _endTime;
   int? _interviewType;
@@ -80,6 +81,7 @@ class BranchioLinkConfig {
   String? _pendingSurveyId;
   String? _pendingLessonId;
   String? _pendingLessonType;
+  String? _pendingLearningPostId;
   String? _pendingBcbCampaignId;
   String? _pendingBcbCampaignName;
   String? _pendingLabResultId;
@@ -153,15 +155,14 @@ class BranchioLinkConfig {
   }
 
   void setUpHandleDeepLink() {
+    if (_isDeepLinkHandlerSetUp) {
+      print(
+          '[BRANCH_DEBUG] setUpHandleDeepLink() already set up, skipping duplicate registration');
+      return;
+    }
+    _isDeepLinkHandlerSetUp = true;
     print('[BRANCH_DEBUG] Inside setUpHandleDeepLink()');
-    SmartGoalNavigationUtil.setConfig(SmartGoalConfig(
-      screenName: 'deeplink',
-      trackingEnabled: false, // Disable tracking for deeplinks
-      showGlucoseBottomSheet: false,
-      showBloodPressureIntro: false, // Skip intro for deeplinks
-      hasInputBloodPressure: true,
-      hasInputGlucose: true,
-    ));
+    SmartGoalNavigationUtil.setConfig(_smartGoalConfig);
     print('[BRANCH_DEBUG] Calling FlutterBranchSdk.listSession().listen()');
     _subLink = FlutterBranchSdk.listSession().listen((data) async {
       print('[BRANCH_DEBUG] Stream fired! Data: $data');
@@ -471,6 +472,8 @@ class BranchioLinkConfig {
       final surveyId = data['\$surveyId'] as String?;
       final lessonId = data['\$lessonId'] as String?;
       final lessonType = data['\$lessonType'] as String?;
+      // WEB-1: webinar activities (type 36) open this LearningPost.
+      final learningPostId = data['\$learningPostId']?.toString();
 
       if (targetType == null || smartGoalId == null) {
         return;
@@ -488,6 +491,7 @@ class BranchioLinkConfig {
         id: smartGoalId,
         surveyId: surveyId,
         type: targetTypeNum,
+        learningPostId: learningPostId,
       );
 
       if (lessonId != null && lessonType != null) {
@@ -507,6 +511,7 @@ class BranchioLinkConfig {
         _pendingTargetType = targetTypeNum;
         _pendingSmartGoalId = smartGoalId;
         _pendingSurveyId = surveyId;
+        _pendingLearningPostId = learningPostId;
         _pendingLessonId = lessonId;
         _pendingLessonType = lessonType;
       }
@@ -585,7 +590,8 @@ class BranchioLinkConfig {
       } else {
         await AppSettings.saveHasCheckedFirstReferringParams(true);
         try {
-          final firstParams = await FlutterBranchSdk.getFirstReferringParams();
+          final firstParams = await FlutterBranchSdk.getFirstReferringParams()
+              .timeout(const Duration(seconds: 5));
           if (firstParams.isNotEmpty) {
             print('[BRANCH_DEBUG] getFirstReferringParams data: $firstParams');
             final isClicked = firstParams['+clicked_branch_link'] == true;
@@ -627,7 +633,8 @@ class BranchioLinkConfig {
     // Fallback for URI-scheme opens where listSession fired but without
     // clicked_branch_link context.
     try {
-      final latestParams = await FlutterBranchSdk.getLatestReferringParams();
+      final latestParams = await FlutterBranchSdk.getLatestReferringParams()
+          .timeout(const Duration(seconds: 5));
       if (latestParams.isNotEmpty &&
           latestParams['+clicked_branch_link'] == true) {
         print('[BRANCH_DEBUG] getLatestReferringParams data: $latestParams');
@@ -1268,16 +1275,6 @@ class BranchioLinkConfig {
     return id;
   }
 
-  /// Atomically consume the lessonId: returns the value and clears it.
-  String? consumeLessonId() {
-    final id = _lessonId;
-    if (id != null) {
-      _lessonId = null;
-      print('[ROUTE] Lesson ID consumed: $id');
-    }
-    return id;
-  }
-
   void removeZoomId() {
     _zoomId = null;
   }
@@ -1470,6 +1467,7 @@ class BranchioLinkConfig {
         id: _pendingSmartGoalId,
         surveyId: _pendingSurveyId,
         type: _pendingTargetType,
+        learningPostId: _pendingLearningPostId,
       );
 
       // Handle lesson data if available
@@ -1489,6 +1487,7 @@ class BranchioLinkConfig {
       _pendingTargetType = null;
       _pendingSmartGoalId = null;
       _pendingSurveyId = null;
+      _pendingLearningPostId = null;
       _pendingLessonId = null;
       _pendingLessonType = null;
     }
@@ -1543,8 +1542,19 @@ class BranchioLinkConfig {
     _subLink?.cancel();
   }
 
+  // Re-applied before each goal: Home and the Program tab overwrite this global.
+  static final _smartGoalConfig = SmartGoalConfig(
+    screenName: 'deeplink',
+    trackingEnabled: false, // Disable tracking for deeplinks
+    showGlucoseBottomSheet: false,
+    showBloodPressureIntro: false, // Skip intro for deeplinks
+    hasInputBloodPressure: true,
+    hasInputGlucose: true,
+  );
+
   Future<void> _onSelectGoal(ScheduleType type,
       {SmartGoalList? smartGoal}) async {
+    SmartGoalNavigationUtil.setConfig(_smartGoalConfig);
     await SmartGoalNavigationUtil.onSelectGoal(
       navigatorKey.currentContext!,
       type,

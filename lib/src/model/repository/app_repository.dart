@@ -16,7 +16,6 @@ import 'package:medical/src/model/request/dsmes_reschedule_request.dart';
 import 'package:medical/src/model/request/exercise_feedback_request.dart';
 import 'package:medical/src/model/request/food_change_request.dart';
 import 'package:medical/src/model/request/get_booking_clinic_list_request.dart';
-import 'package:medical/src/model/request/get_dsmes_appointment_request.dart';
 import 'package:medical/src/model/request/ios_receipt_request.dart';
 import 'package:medical/src/model/request/lesson_filter_request.dart';
 import 'package:medical/src/model/request/make_comment_request.dart';
@@ -102,12 +101,15 @@ import 'package:medical/src/model/response/zoom_token_response.dart';
 import 'package:medical/src/model/service/api_result.dart';
 import 'package:medical/src/model/service/docosan_client.dart';
 import 'package:medical/src/model/service/network_exceptions.dart';
+import 'package:medical/src/model/preference/app_preference.dart';
+import 'package:medical/src/utils/const.dart';
 import 'package:medical/src/utils/utils.dart';
 import 'package:medical/src/widget/calendar/calendar_model.dart';
 import 'package:medical/src/widget/helper/http_helper.dart';
 import 'package:medical/src/model/response/exercise_lesson_response.dart';
 import 'package:medical/src/model/response/bcb_campaign_customer_response.dart';
 import 'package:medical/src/model/response/my_benefit_response.dart';
+import 'package:medical/src/model/response/booking_check_response.dart';
 import 'package:medical/src/widget/benefit/my_benefit_mock.dart';
 
 import '../app_api.dart';
@@ -1052,6 +1054,17 @@ class AppRepository {
     }
   }
 
+  Future<ApiResult<LearningPostListResponse>> getActiveLearningPosts() async {
+    try {
+      final LearningPostListResponse response =
+          await appClient.getActiveLearningPosts();
+
+      return ApiResult.success(data: response);
+    } catch (e) {
+      return ApiResult.failure(error: NetworkExceptions.getDioException(e));
+    }
+  }
+
   Future<ApiResult<WebinarDetailResponse>> getLearningPostEvent(
       String id) async {
     try {
@@ -1257,10 +1270,14 @@ class AppRepository {
     }
   }
 
-  Future<ApiResult<ClinicSpecialtyListResponse>> getCLinicSpecialtyListDiab() async {
+  /// Names come back in [language] ("vi" / "en"); defaults to the app's
+  /// current language so the list follows the in-app language switch.
+  Future<ApiResult<ClinicSpecialtyListResponse>> getCLinicSpecialtyListDiab(
+      {String? language}) async {
     try {
-      final response =
-          await docosanClient.getCLinicSpecialtyListDiab(language: "vi");
+      final response = await docosanClient.getCLinicSpecialtyListDiab(
+          language: language ??
+              (appPreference.appLanguage == Const.EN ? Const.EN : Const.VI));
       return ApiResult.success(data: response);
     } catch (e) {
       return ApiResult.failure(error: NetworkExceptions.getDioException(e));
@@ -1548,6 +1565,59 @@ class AppRepository {
     try {
       final response = await appClient.useBenefitService(
           itemId: itemId, itemType: itemType);
+      return ApiResult.success(data: response);
+    } catch (e) {
+      return ApiResult.failure(error: NetworkExceptions.getDioException(e));
+    }
+  }
+
+  /// BE-7 `mode`: at a clinic is `offline`, telemedicine `online`.
+  static String benefitBookingMode(bool atClinic) =>
+      atClinic ? 'offline' : 'online';
+
+  Future<ApiResult<BookingCheckResponse>> benefitBookingCheck(
+      String mode) async {
+    try {
+      final response = await appClient.benefitBookingCheck(mode);
+      return ApiResult.success(data: response);
+    } catch (e) {
+      return ApiResult.failure(error: NetworkExceptions.getDioException(e));
+    }
+  }
+
+  Future<ApiResult<BookingCheckResponse>> benefitBookingUse(
+      {required String mode, required String appointmentId}) async {
+    try {
+      final response =
+          await appClient.benefitBookingUse(mode, appointmentId, {});
+      return ApiResult.success(data: response);
+    } catch (e) {
+      return ApiResult.failure(error: NetworkExceptions.getDioException(e));
+    }
+  }
+
+  /// Counts a benefit booking against the bundle: `booking-use` (BE-7), or
+  /// on a backend without it (404) the older per-item `use-service` when the
+  /// booking started from a bundle item. Never throws.
+  Future<void> countBenefitBooking({
+    required String mode,
+    required String appointmentId,
+    String? itemId,
+    int? itemType,
+  }) async {
+    final result =
+        await benefitBookingUse(mode: mode, appointmentId: appointmentId);
+    final missingEndpoint =
+        result.whenOrNull(failure: (e) => e is NotFound) ?? false;
+    if (missingEndpoint && itemId != null && itemType != null) {
+      await useBenefitService(itemId: itemId, itemType: itemType);
+    }
+  }
+
+  Future<ApiResult<CommonResponse>> benefitBookingRefund(
+      String appointmentId) async {
+    try {
+      final response = await appClient.benefitBookingRefund(appointmentId);
       return ApiResult.success(data: response);
     } catch (e) {
       return ApiResult.failure(error: NetworkExceptions.getDioException(e));

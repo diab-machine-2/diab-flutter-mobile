@@ -14,6 +14,7 @@ import 'package:medical/src/utils/length_limit_text_field.dart';
 import 'package:medical/src/utils/navigator_name.dart';
 import 'package:medical/src/utils/utils.dart';
 import 'package:medical/src/widget/base/custom_appbar.dart';
+import 'package:medical/src/widget/booking_clinic/helper/booking_price.dart';
 import 'package:medical/src/widget/booking_clinic/helper/vnpay_payment_service.dart';
 import 'package:medical/src/widget/dsmes_appointment/dsmes_appointment_cubit.dart';
 import 'package:medical/src/widget/dsmes_appointment/model/dsmes_appointment_model.dart';
@@ -22,8 +23,6 @@ import 'package:medical/src/widget/dsmes_appointment/widgets/section_add_symptom
 import 'package:medical/src/widget/helper/show_message.dart';
 import 'package:medical/src/widget/profile/user_info.dart';
 import 'package:medical/src/widget/profile/address.dart';
-import 'package:medical/src/repo/home/home_client.dart';
-import 'package:medical/src/widget/my_plan_screens/activity_tab/activity_tab/models/schedule_type.dart';
 import 'package:medical/src/widget/subscription/phone_validation_manager.dart';
 import 'package:medical/src/widgets/gap_widget.dart';
 import 'package:medical/src/widget/subscription/phone_validation_helper.dart';
@@ -169,17 +168,28 @@ class _DsmesConfirmCreateInformationState
   }
 
   Widget _buildPage(BuildContext context) {
+    final isSubmitting = isProcessing['confirmBooking']!;
     return Column(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
         Expanded(
-          child: GestureDetector(
-            onTap: () {
-              Utils.hideKeyboard(context);
-            },
-            child: Column(
-              children: [
-                DecoratedBox(
+          // Locks the form (note field, "chỉnh sửa" edit icons) while the
+          // booking request is in flight — otherwise a user can keep typing
+          // or navigate away to edit consult/service info after tapping
+          // confirm, and those changes are silently dropped since the
+          // request already captured a snapshot of the form when submitted.
+          child: AbsorbPointer(
+            absorbing: isSubmitting,
+            child: AnimatedOpacity(
+              opacity: isSubmitting ? 0.5 : 1.0,
+              duration: const Duration(milliseconds: 150),
+              child: GestureDetector(
+                onTap: () {
+                  Utils.hideKeyboard(context);
+                },
+                child: Column(
+                  children: [
+                    DecoratedBox(
                   decoration: BoxDecoration(
                     gradient: LinearGradient(
                       colors: [
@@ -247,6 +257,8 @@ class _DsmesConfirmCreateInformationState
               ],
             ),
           ),
+            ),
+          ),
         ),
         Container(
           height: 74,
@@ -273,13 +285,13 @@ class _DsmesConfirmCreateInformationState
                     // Handle reschedule case
                     if (widget.action == 'reschedule' &&
                         widget.appointmentId != null) {
-                      _handleRescheduleBooking();
+                      await _handleRescheduleBooking();
                       return;
                     }
 
                     // Handle telemedicine clinic booking
                     if (isTelemedicineClinic) {
-                      _handleTelemedicineClinicBooking();
+                      await _handleTelemedicineClinicBooking();
                       return;
                     }
 
@@ -295,14 +307,14 @@ class _DsmesConfirmCreateInformationState
                         return;
                       }
 
-                      _handleCreateBooking();
+                      await _handleCreateBooking();
                     }
 
                     // Helper method to calculate total price
                   } finally {
                     setState(() => isProcessing['confirmBooking'] = false);
                   }
-                }),
+                }, isLoading: isProcessing['confirmBooking']!),
               ),
             ],
           ),
@@ -315,6 +327,13 @@ class _DsmesConfirmCreateInformationState
     setState(() => isProcessing['confirmBooking'] = true);
 
     try {
+      // Free services (0đ): VNPay rejects a 0 amount, so book directly.
+      if (_calculateTotalPrice() == 0) {
+        _cubit.updateCreateDsmesBookingRequestPaymentType('local_banking');
+        await _handleCreateBooking();
+        return;
+      }
+
       final phoneNumber =
           AppSettings.userInfo?.phoneNumber ?? phoneController.text;
 
@@ -360,15 +379,10 @@ class _DsmesConfirmCreateInformationState
     }
   }
 
-  int _calculateTotalPrice() {
-    final services = _cubit.createDsmesBookingRequest!.paymentInfo!.services;
-    int totalPrice = 0;
-    for (var e in services) {
-      final service = _findSelectedClinicServiceById(e.id);
-      totalPrice += ((service?.fromPrice ?? 0) as num).toInt();
-    }
-    return totalPrice;
-  }
+  int _calculateTotalPrice() => BookingPrice.total(
+        paymentInfo: _cubit.createDsmesBookingRequest?.paymentInfo,
+        clinic: _cubit.selectedClinic,
+      );
 
   dynamic _findSelectedClinicServiceById(dynamic id) {
     if (id == null) return null;
@@ -427,16 +441,7 @@ class _DsmesConfirmCreateInformationState
 
     if (resp == null) return;
 
-    if (_cubit.isExamination &&
-        _cubit.smartGoalId != null &&
-        _cubit.smartGoalId!.isNotEmpty) {
-      await HomeClient().completeSmartGoal(
-        DateFormat('yyyy-MM-dd HH:mm').parse(resp.startTime),
-        _cubit.smartGoalId,
-        1,
-        ScheduleType.examination.typeIndex,
-      );
-    }
+    await _cubit.completeExaminationActivity();
 
     final startTime = DateFormat('HH:mm')
         .format(DateFormat('yyyy-MM-dd HH:mm').parse(resp.startTime));
@@ -584,6 +589,7 @@ class _DsmesConfirmCreateInformationState
                         ?.pushNamed(NavigatorName.clinic_providers, arguments: {
                       'specialtyId': 0,
                       'examinationType': _cubit.examinationType,
+                      'isExamination': _cubit.isExamination,
                       'isEditing': true,
                       'previousRoute': NavigatorName.dsmes_confirm_information,
                     });
@@ -1355,9 +1361,9 @@ class _DsmesConfirmCreateInformationState
     );
   }
 
-  Widget _buildButton(String text, VoidCallback onTap) {
+  Widget _buildButton(String text, VoidCallback onTap, {bool isLoading = false}) {
     return GestureDetector(
-      onTap: onTap,
+      onTap: isLoading ? null : onTap,
       child: Container(
         height: 44,
         // width: 158,
@@ -1375,14 +1381,24 @@ class _DsmesConfirmCreateInformationState
           ),
         ),
         child: Center(
-          child: Text(
-            text,
-            style: TextStyle(
-              color: R.color.white,
-              fontWeight: FontWeight.w700,
-              fontSize: 16,
-            ),
-          ),
+          child: isLoading
+              ? SizedBox(
+                  width: 20,
+                  height: 20,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    valueColor:
+                        AlwaysStoppedAnimation<Color>(R.color.white),
+                  ),
+                )
+              : Text(
+                  text,
+                  style: TextStyle(
+                    color: R.color.white,
+                    fontWeight: FontWeight.w700,
+                    fontSize: 16,
+                  ),
+                ),
         ),
       ),
     );

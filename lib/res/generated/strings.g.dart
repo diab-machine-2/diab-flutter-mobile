@@ -17,6 +17,8 @@ class Strings {
   String get error_unexpected_error => 'error_unexpected_error';
   String get error_request_timeout => 'error_request_timeout';
   String get error_no_network_connection => 'error_no_network_connection';
+  String get error_system_problem => 'error_system_problem';
+  String get ai_assistant_busy => 'ai_assistant_busy';
   String get error_send_timeout => 'error_send_timeout';
   String get error_conflict => 'error_conflict';
   String get error_connect_to_server => 'error_connect_to_server';
@@ -584,6 +586,7 @@ class Strings {
   String get did_you_know => 'did_you_know';
   String get glucose_benefit_observe => 'glucose_benefit_observe';
   String get bloodpressure_benefit_observe => 'bloodpressure_benefit_observe';
+  String get nutrient_benefit_record => 'nutrient_benefit_record';
   String get knowledge_from_diab_experts => 'knowledge_from_diab_experts';
   String get glucose_intro_help_title => 'glucose_intro_help_title';
   String get bloodpressure_intro_help_title => 'glucose_intro_help_title';
@@ -1251,6 +1254,7 @@ class Strings {
   String get kham_tu_xa => 'kham_tu_xa';
   String get clinic_map => 'clinic_map';
   String get chon_nhu_cau_kham => 'chon_nhu_cau_kham';
+  String get chon_nhu_cau_kham_title => 'chon_nhu_cau_kham_title';
   String get chon_noi_kham => 'chon_noi_kham';
   String get benh_khac => 'benh_khac';
   String get view_information => 'view_information';
@@ -1700,6 +1704,7 @@ class Strings {
   String get webinar_share_subject => 'webinar_share_subject';
   String get webinar_not_found => 'webinar_not_found';
   String get webinar_upcoming_in_hours => 'webinar_upcoming_in_hours';
+  String get webinar_upcoming_in_minutes => 'webinar_upcoming_in_minutes';
   String get webinar_event_ended => 'webinar_event_ended';
   String get webinar_registration_count => 'webinar_registration_count';
   String get webinar_program_info => 'webinar_program_info';
@@ -1722,6 +1727,7 @@ class Strings {
   String get recommendation_behavioral_psychology =>
       'recommendation_behavioral_psychology';
   String get recommendation_pathology => 'recommendation_pathology';
+  String get recommendation_load_failed => 'recommendation_load_failed';
   String get gallery_permission_denied_title =>
       'gallery_permission_denied_title';
   String get gallery_permission_denied_body => 'gallery_permission_denied_body';
@@ -1892,6 +1898,53 @@ class Strings {
   String get benefit_voucher_subtext => 'benefit_voucher_subtext';
   String get benefit_voucher_expired => 'benefit_voucher_expired';
   String get please_select_package_before_leaving => 'please_select_package_before_leaving';
+  String get mes_force_update_required => 'mes_force_update_required';
+  String get benefit_no_longer_available => 'benefit_no_longer_available';
+  String get home_header_tagline => 'home_header_tagline';
+  String get home_kpi_empty_title => 'home_kpi_empty_title';
+  String get home_kpi_empty_desc => 'home_kpi_empty_desc';
+  String get view_all => 'view_all';
+  String get home_benefit_tagline => 'home_benefit_tagline';
+  String get home_benefit_book_clinic_desc => 'home_benefit_book_clinic_desc';
+  String get home_benefit_at_clinic_desc => 'home_benefit_at_clinic_desc';
+  String get home_benefit_telemedicine_desc => 'home_benefit_telemedicine_desc';
+  String get home_daily_care_title => 'home_daily_care_title';
+  String get home_medicine_reminder => 'home_medicine_reminder';
+  String get home_medicine_reminder_short => 'home_medicine_reminder_short';
+  String get home_daily_care_desc_medicine_reminder => 'home_daily_care_desc_medicine_reminder';
+  String get home_daily_care_desc_connect_device => 'home_daily_care_desc_connect_device';
+  String get home_daily_care_desc_sample_menu => 'home_daily_care_desc_sample_menu';
+  String get home_daily_care_desc_glucose_schedule => 'home_daily_care_desc_glucose_schedule';
+  String get home_daily_care_desc_goal => 'home_daily_care_desc_goal';
+  String get home_daily_care_desc_reminder => 'home_daily_care_desc_reminder';
+  String get home_daily_care_desc_home_visit => 'home_daily_care_desc_home_visit';
+  String get home_daily_care_desc_lab_test => 'home_daily_care_desc_lab_test';
+  String get home_daily_care_desc_buy_medicine => 'home_daily_care_desc_buy_medicine';
+  String get home_daily_care_desc_health_profile => 'home_daily_care_desc_health_profile';
+  String get home_daily_care_desc_health_consulting => 'home_daily_care_desc_health_consulting';
+  String get home_daily_care_desc_referral => 'home_daily_care_desc_referral';
+  String get home_news_title => 'home_news_title';
+  String get home_news_tag => 'home_news_tag';
+  String get home_news_reading_time => 'home_news_reading_time';
+  String get home_news_view_count => 'home_news_view_count';
+  String get home_event_online => 'home_event_online';
+  String get home_kpi_empty_eyebrow => 'home_kpi_empty_eyebrow';
+  String get home_benefit_book_clinic => 'home_benefit_book_clinic';
+  String get open_settings => 'open_settings';
+  String get food_not_found_to_sync => 'food_not_found_to_sync';
+  String get meal_analysis_failed => 'meal_analysis_failed';
+  String get camera_permission_request_failed => 'camera_permission_request_failed';
+  String get camera_not_found => 'camera_not_found';
+  String get camera_init_failed => 'camera_init_failed';
+  String get capture_photo_failed => 'capture_photo_failed';
+  String get pick_image_failed => 'pick_image_failed';
+  String get benefit_booking_quota_used_title =>
+      'benefit_booking_quota_used_title';
+  String get benefit_booking_unavailable_title =>
+      'benefit_booking_unavailable_title';
+  String get benefit_view_benefits => 'benefit_view_benefits';
+  String get chua_du_du_lieu => 'chua_du_du_lieu';
+  String get program_no_activity_on_day => 'program_no_activity_on_day';
   String get chc_booking_title => 'chc_booking_title';
   String get chc_load_error => 'chc_load_error';
 }

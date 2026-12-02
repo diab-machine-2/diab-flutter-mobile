@@ -7,6 +7,7 @@ import 'package:medical/res/R.dart';
 import 'package:medical/src/model/repository/app_repository.dart';
 import 'package:medical/src/utils/const.dart';
 import 'package:medical/src/utils/navigator_name.dart';
+import 'package:medical/src/widget/benefit/benefit_availability_guard.dart';
 import 'package:medical/src/widget/benefit/benefit_branch_page.dart';
 import 'package:medical/src/widget/benefit/benefit_calendar_section.dart';
 import 'package:medical/src/widget/benefit/benefit_clinic_list_page.dart';
@@ -72,6 +73,14 @@ class _BenefitPageState extends State<BenefitPage> with Observer {
     _cubit.isBenefitFlow = true;
     // Pre-call to register docosan user & get token (no appointments needed)
     _cubit.initDsmesBooking(isLoadAppointments: false);
+    // Bundle may have been removed server-side since Home last loaded — the
+    // guard shows a dialog and pops back to the tab bar if so, but only while
+    // this page's route is still active (the result may arrive late).
+    // Post-frame: ModalRoute.of can't be read during initState.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      BenefitAvailabilityGuard.ensureAvailable(origin: ModalRoute.of(context));
+    });
   }
 
   @override
@@ -168,6 +177,9 @@ class _BenefitPageState extends State<BenefitPage> with Observer {
                           serviceType: args!['serviceType'],
                           action: args['action'],
                           appointmentId: args['appointmentId'],
+                          clinicId: args['clinicId'] as int?,
+                          clinicIds: (args['clinicIds'] as List<dynamic>?)
+                              ?.cast<String>(),
                           bookingType: args['bookingType'],
                           specialtyName: args['specialtyName'] as String?,
                           itemId: args['itemId'] as String?,
@@ -243,12 +255,11 @@ class _BenefitPageState extends State<BenefitPage> with Observer {
                       final args =
                           settings.arguments as Map<String, dynamic>?;
                       // Deliberately doesn't forward itemId/itemType: this
-                      // page is reached after `useBenefitService` has already
-                      // fired for the original booking, and its "Đổi lịch"
-                      // action (BenefitRescheduleFlow → _handleRescheduleBooking)
-                      // only changes the appointment time — it must NOT
-                      // re-call useBenefitService, which would double-count
-                      // quota usage for the same booking.
+                      // page is reached after the booking was already counted
+                      // (benefitBookingUse), and its "Đổi lịch" action
+                      // (BenefitRescheduleFlow → _handleRescheduleBooking)
+                      // only changes the appointment time — it must not
+                      // count quota again.
                       return _buildRoute(
                         settings,
                         BenefitBookingDetailPage(

@@ -11,7 +11,7 @@ import 'package:medical/src/widget/BloodSugar/blood_sugar_functions.dart';
 import 'package:medical/src/widget/BloodSugar/constant/bloodSugar_rangetype.dart';
 import 'package:medical/src/widget/components/samples/pie_chart/samples/indicator.dart';
 import 'package:medical/src/widget/helper/helper.dart';
-import 'package:medical/src/widget/helper/show_message.dart';
+import 'package:medical/src/widgets/api_error_placeholder.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:medical/src/widgets/empty_data_box.dart';
 
@@ -77,8 +77,10 @@ class BloodSugarDetailState extends State<BloodSugarDetail>
                 periodFilterType: periodFilterType.toString(),
                 page: '1'));
           }
+          // A failed request used to toast and then spin forever; say why
+          // in place instead, like the trend chart above it.
           if (state is GlucoseError) {
-            Message.showToastMessage(context, state.message);
+            return ApiErrorPlaceholder(message: state.message, height: 160);
           }
           if (state is GlucoseLoading) {
             return SizedBox();

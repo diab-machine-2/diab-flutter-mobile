@@ -11,6 +11,7 @@ import 'package:medical/src/bloc/nipro/nipro_bloc.dart';
 import 'package:medical/src/service/zoom_service.dart';
 import 'package:medical/src/theme/app_theme.dart';
 import 'package:medical/src/utils/app_log.dart';
+import 'package:medical/src/utils/app_text_scale.dart';
 import 'package:medical/src/widget/BloodPressure/add_bloodpressure_v2.dart';
 import 'package:medical/src/widget/BloodPressure/bloodPressure_detail_tabbar_v2.dart';
 import 'package:medical/src/widget/BloodPressure/widget/bloodPressure_table.dart';
@@ -59,6 +60,7 @@ import 'package:medical/src/widget/conversation/conversation_setting.dart';
 import 'package:medical/src/widget/conversation/conversation_user_profile.dart';
 import 'package:medical/src/widget/dsmes_appointment/dsmes_appointment_page.dart';
 import 'package:medical/src/widget/flash_screen/flash_screen.dart';
+import 'package:medical/src/widget/force_update/force_update_gate.dart';
 import 'package:medical/src/widget/home/widget/sync_loading.dart';
 import 'package:medical/src/widget/login/change_password.dart';
 import 'package:medical/src/widget/login/create_new_password.dart';
@@ -132,13 +134,11 @@ class App extends StatelessWidget {
               color: Colors.white,
               theme: AppTheme.theme,
               builder: (context, child) {
-                // TODO: textScaleFactor deprecated >> CHECK LATER
-                // MediaQueryData mediaData = MediaQuery.of(context);
-                // child = MediaQuery(
-                //   data: mediaData.copyWith(textScaleFactor: min(1.1, mediaData.textScaleFactor)),
-                //   child: child!,
-                // );
+                // Not a MediaQuery copied here: see AppTextScale.
+                child = AppTextScale(child: child!);
                 child = BotToastInit()(context, child);
+                // Mandatory store-update popup, above every route and toast.
+                child = ForceUpdateGate(child: child);
                 return SafeArea(
                   top: false,
                   child: child,
@@ -526,7 +526,7 @@ class App extends StatelessWidget {
                         settings,
                         FoodDetailTabbarController(
                           nutritionPercent:
-                              data?['nutritionPercent'] as Map<String, int>?,
+                              data?['nutritionPercent'] as Map<String, int?>?,
                           nutritionColors:
                               data?['nutritionColors'] as Map<String, String>?,
                         ),
@@ -623,6 +623,9 @@ class App extends StatelessWidget {
                       settings,
                       WebinarInfoPage(
                         id: data?['id'],
+                        smartGoalId: data?['smartGoalId'],
+                        activityDate: data?['activityDate'],
+                        executeDayTimes: data?['executeDayTimes'],
                       ),
                     );
                   case NavigatorName.connection_instructions:

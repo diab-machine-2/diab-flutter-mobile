@@ -1,19 +1,13 @@
 import 'dart:async';
 import 'dart:developer';
 
-import 'package:bot_toast/bot_toast.dart';
-import 'package:carousel_slider/carousel_slider.dart';
-import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_observer/Observable.dart';
 import 'package:flutter_observer/Observer.dart';
-import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:medical/res/R.dart';
 import 'package:medical/src/app_setting/app_setting.dart';
-import 'package:medical/src/app_setting/app_sharing.dart';
 import 'package:medical/src/app_setting/branchio_link_config.dart';
-import 'package:medical/src/app_setting/firebase_tracking/activity_list_tracking.dart';
 import 'package:medical/src/bloc/home/home_bloc.dart';
 import 'package:medical/src/bloc/nipro/nipro_bloc.dart';
 import 'package:medical/src/modal/home/home_model.dart';
@@ -22,10 +16,8 @@ import 'package:medical/src/modal/medicine/prescription_schedule_model.dart';
 import 'package:medical/src/model/repository/app_repository.dart';
 import 'package:medical/src/model/response/smart_goal_list_reponse.dart';
 import 'package:medical/src/repo/user/user_client.dart';
-import 'package:medical/src/utils/app_log.dart';
 import 'package:medical/src/utils/app_storages.dart';
 import 'package:medical/src/utils/const.dart';
-import 'package:medical/src/utils/debouncer.dart';
 import 'package:medical/src/utils/navigation_util.dart';
 import 'package:medical/src/utils/navigator_name.dart';
 import 'package:medical/src/utils/smart_goal_navigation_util.dart';
@@ -40,26 +32,20 @@ import 'package:medical/src/widget/HbA1C/widget/course_suggest.dart';
 import 'package:medical/src/widget/base/base_state.dart';
 import 'package:medical/src/widget/helper/tracking_manager.dart';
 import 'package:medical/src/widget/home/widget/header.dart';
-import 'package:medical/src/widget/home/widget/home_lesson.dart';
-import 'package:medical/src/widget/home/widget/home_reminder.dart';
 import 'package:medical/src/widget/home/widget/home_utilities.dart';
 import 'package:medical/src/widget/medicine/widgets/medicine_session_bottom_sheet.dart';
 import 'package:medical/src/widget/my_plan_screens/activity_tab/activity_tab/models/schedule_type.dart';
-import 'package:medical/src/widget/my_plan_screens/lesson_tab/lesson_detail/lesson_detail.dart';
 import 'package:medical/src/widget/nipro/health_app/blocs/healthApp_bloc.dart';
 import 'package:medical/src/widget/phone_update/phone_update_bottom_sheet.dart';
 import 'package:medical/src/widget/subscription/phone_validation_manager.dart';
 import 'package:medical/src/widget/tabbar/tabbar_v2.dart';
 import 'package:medical/src/widget/voucher/presentation/widgets/voucher_popup.dart';
-import 'package:medical/src/widgets/network_image_widget.dart';
 import 'package:medical/src/widgets/share_profile_popup.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../modal/medicine/daily_medicine_model.dart';
-import '../../repo/home/home_client.dart';
 import '../../repo/medicine/medicine_client.dart';
 import '../../service/rating_service.dart';
-import 'schema/home_schema.dart';
 import 'welcome_package_screen/welcome_package_screen.dart';
 import 'widget/add_measurement.dart';
 import 'widget/home_activity.dart';
@@ -68,6 +54,12 @@ import 'widget/home_news.dart';
 import 'widget/sync_modal.dart';
 import 'widget/home_benefit.dart';
 import 'package:medical/src/repo/bcb_campaign/bcb_campaign_client.dart';
+import 'package:medical/src/model/bcb_campaign/bcb_exam_result_model.dart';
+import 'package:medical/src/widget/home/home_view_flags.dart';
+import 'package:medical/src/widget/home/home_daily_care.dart';
+import 'package:medical/src/modal/learning/learning_post_model.dart';
+import 'package:medical/src/widget/home/home_remote_config.dart';
+import 'package:medical/src/app_setting/firebase_remote_config.dart';
 
 class HomeController extends StatefulWidget {
   const HomeController({super.key, this.sharedCode});
@@ -78,7 +70,21 @@ class HomeController extends StatefulWidget {
 }
 
 class _HomeControllerState extends State<HomeController>
-    with Observer, AutomaticKeepAliveClientMixin<HomeController>, RouteAware {
+    with
+        Observer,
+        AutomaticKeepAliveClientMixin<HomeController>,
+        RouteAware,
+        WidgetsBindingObserver {
+  /// Refresh-on-resume throttle — e.g. a bundle removed server-side while
+  /// the app was backgrounded should disappear from Home on return.
+  static const Duration _resumeRefreshInterval = Duration(seconds: 60);
+  DateTime? _lastHomeLoadedAt;
+  StreamSubscription<HomeState>? _homeLoadedSub;
+
+  /// A resume happened while another route covered Home — run the resume
+  /// refresh in [didPopNext] instead.
+  bool _pendingResumeRefresh = false;
+
   // Session-scoped guard: show medicine session bottom sheet only once
   // for the current authenticated user session.
   static bool _hasShownMedicineSessionBottomSheet = false;
@@ -100,26 +106,53 @@ class _HomeControllerState extends State<HomeController>
   bool _haveInputBloodpressureAlready = false;
   bool _haveInputFoodAlready = false;
 
-  bool _isActivityExpanded = false;
-  bool _isReminderExpanded = false;
   bool _isActivityReminerExpanded = false;
 
   // trigger reload when complete lesson
   bool _isReloadLesson = false;
 
   bool _hasExerciseData = false;
-  int _examResultCount = 0;
+  List<BcbExamResultModel> _examResults = const [];
+
+  /// Which Home variant to render; recomputed on every build from the latest
+  /// HomeModel and exam results.
+  String? _dailyCareConfigRaw;
+  HomeDailyCareConfig _dailyCareConfigParsed = const HomeDailyCareConfig();
+
+  /// Remote Config `HOME_DAILY_CARE_CONFIG`, parsed only when it changes.
+  HomeDailyCareConfig get _dailyCareConfig {
+    final raw = FirebaseRemoteSetting.instance.homeDailyCareConfig;
+    if (raw != _dailyCareConfigRaw) {
+      _dailyCareConfigRaw = raw;
+      _dailyCareConfigParsed = HomeDailyCareConfig.parse(raw);
+    }
+    return _dailyCareConfigParsed;
+  }
+
+  HomeViewFlags get _viewFlags => HomeViewFlags.from(
+        model: model,
+        userPackageName: AppSettings.userInfo?.packageName,
+        examResults: _examResults,
+      );
 
   @override
   bool get wantKeepAlive => true;
 
-  final _debouncer = Debouncer(milliseconds: 500);
+  /// Guards [HomeUtilities.onTap] against double-tap firing navigation (or
+  /// the tracking event) twice — executes the tap immediately and just
+  /// ignores a repeat tap within the window, instead of delaying every tap
+  /// by 500ms the way a trailing-edge `Debouncer` would.
+  DateTime? _lastUtilityTapAt;
 
   @override
   void initState() {
     super.initState();
     log('[HOME_DEBUG] initState called - HomeController mounted');
     Observable.instance.addObserver(this);
+    WidgetsBinding.instance.addObserver(this);
+    _homeLoadedSub = _homeBloc.stream.listen((state) {
+      if (state is HomeLoaded) _lastHomeLoadedAt = DateTime.now();
+    });
 
     if (user?.isShare == true) {
       ShareProfilePopup.instance.onHasSharedCode(
@@ -129,26 +162,32 @@ class _HomeControllerState extends State<HomeController>
     _initHealthApp();
     initTarget();
     WidgetsBinding.instance.addPostFrameCallback((_) async {
-      log('[HOME_DEBUG] postFrame init check started - will call checkExerciseData/checkMedicineSchedule');
-      await checkExerciseData();
+      log('[HOME_DEBUG] postFrame init check started - will call checkMedicineSchedule');
+      // Exam results drive the "Hồ sơ" button; don't make them wait for the
+      // medicine check.
+      _fetchExamResults();
       await checkMedicineSchedule();
-      await _fetchExamResults();
     });
 
-    SmartGoalNavigationUtil.setConfig(SmartGoalConfig(
-      screenName: 'home',
-      trackingEnabled: true,
-      showGlucoseBottomSheet: true, // Home screen has special glucose handling
-      showBloodPressureIntro: true,
-      hasInputBloodPressure: _haveInputBloodpressureAlready,
-      hasInputGlucose: _haveInputGlucoseAlready,
-      customGlucoseHandler: (routeName, smartGoalId) async {
-        await _showGlucoseAddBottomSheet(routeName, smartGoalId: smartGoalId);
-      },
-      customExaminationHandler:
-          SmartGoalNavigationUtil.defaultExaminationHandler,
-    ));
+    SmartGoalNavigationUtil.setConfig(_smartGoalConfig());
   }
+
+  /// Rebuilt per activity tap: the util's config is a global the Program tab
+  /// also sets, and the KPI flags are only known once Home has loaded.
+  SmartGoalConfig _smartGoalConfig() => SmartGoalConfig(
+        screenName: 'home',
+        trackingEnabled: true,
+        showGlucoseBottomSheet: true, // Home screen has special glucose handling
+        showBloodPressureIntro: true,
+        hasInputBloodPressure: _haveInputBloodpressureAlready,
+        hasInputGlucose: _haveInputGlucoseAlready,
+        customGlucoseHandler: (routeName, smartGoalId) async {
+          await _showGlucoseAddBottomSheet(routeName,
+              smartGoalId: smartGoalId);
+        },
+        customExaminationHandler:
+            SmartGoalNavigationUtil.defaultExaminationHandler,
+      );
 
   @override
   void dispose() {
@@ -159,8 +198,33 @@ class _HomeControllerState extends State<HomeController>
       log('[HOME_DEBUG] reset medicine sheet session guard (user logged out)');
     }
     Observable.instance.removeObserver(this);
-    _debouncer.dispose();
+    WidgetsBinding.instance.removeObserver(this);
+    _homeLoadedSub?.cancel();
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed) return;
+    // Another screen is on top — defer to didPopNext so the refresh doesn't
+    // run (and trigger Home's popups/sheets) underneath it.
+    if (ModalRoute.of(context)?.isCurrent != true) {
+      _pendingResumeRefresh = true;
+      return;
+    }
+    _refreshIfStale();
+  }
+
+  /// Refreshes Home unless it loaded within [_resumeRefreshInterval].
+  void _refreshIfStale() {
+    _pendingResumeRefresh = false;
+    final lastLoadedAt = _lastHomeLoadedAt;
+    // null = first load still owned by the normal startup flow.
+    if (lastLoadedAt == null ||
+        DateTime.now().difference(lastLoadedAt) < _resumeRefreshInterval) {
+      return;
+    }
+    _refresh();
   }
 
   String _currentMedicineSheetUserKey() {
@@ -195,6 +259,9 @@ class _HomeControllerState extends State<HomeController>
 
   @override
   void didPopNext() {
+    if (_pendingResumeRefresh) _refreshIfStale();
+    // Back on Home: the unread badge may be stale (read on another screen).
+    Observable.instance.notifyObservers([], notifyName: "reload_notification");
     // A route above this one was popped, and home is visible again
     // Check phone validation when returning to home screen (defer to ensure we're really at home)
     WidgetsBinding.instance.addPostFrameCallback((_) async {
@@ -255,27 +322,20 @@ class _HomeControllerState extends State<HomeController>
     AppSettings.weightGoal = model.goalWeight ?? 0;
   }
 
+  int _examResultsRequestSeq = 0;
+
   Future<void> _fetchExamResults() async {
+    // Refreshes can overlap; only the latest response may write.
+    final seq = ++_examResultsRequestSeq;
     try {
       final results = await BcbCampaignClient().fetchExamResult();
-      if (!mounted) return;
+      if (!mounted || seq != _examResultsRequestSeq) return;
       setState(() {
-        _examResultCount = results.length;
+        _examResults = results;
       });
     } catch (_) {
       // Silently ignore — count stays 0
     }
-  }
-
-  Future<void> checkExerciseData() async {
-    final client = HomeClient();
-    final exerciseData = await client.fetchHomes();
-    bool isChecked = false;
-    if (exerciseData.exercise != null) {
-      isChecked = exerciseData.exercise!.isDataNotEmpty!;
-      _hasExerciseData = isChecked;
-    }
-    setState(() {});
   }
 
   Future<void> checkMedicineSchedule() async {
@@ -628,6 +688,7 @@ class _HomeControllerState extends State<HomeController>
   Future<bool> _refresh() async {
     page = 1;
     _homeBloc.add(FetchHome());
+    _fetchExamResults();
 
     return true;
   }
@@ -635,10 +696,10 @@ class _HomeControllerState extends State<HomeController>
   Future<bool> _pullToRefresh() async {
     _courseSuggestKey.currentState?.loadData();
     page = 1;
-    // _homeBloc.add(FetchHome());
-    user = await UserClient().fetchUser();
+    _homeBloc.add(FetchHome());
+    _fetchExamResults();
+    user = await UserClient().fetchUser(skipNotifiUI: true);
     AppSettings.isReloadCurrentUserInfo = true;
-    checkExerciseData(); // To update hasExerciseData after sync from health connnect then pull to refresh
 
     _isDisplayedWelcome = false;
 
@@ -701,7 +762,12 @@ class _HomeControllerState extends State<HomeController>
           HomeLoaded? stateLoaded;
           if (state is HomeLoaded) {
             model = state.model;
-            AppSettings.hasBundle = model?.hasBundle ?? false;
+            // AppSettings.hasBundle is NOT written here: HomeBloc._fetchHomes
+            // already sets it (outside any build) for both the cached and the
+            // network model. Writing it from build() re-notified
+            // TabbarController on every rebuild, which ping-ponged with
+            // checkHasBundle()'s stale-cache read into an endless rebuild
+            // loop once a bundle was deleted server-side.
             stateLoaded = state;
             if (false == model?.packageAccount?.isDisplayedWelcome &&
                 !_isDisplayedWelcome) {
@@ -717,61 +783,40 @@ class _HomeControllerState extends State<HomeController>
               });
             }
 
-            if (state.model.measurements?.isNotEmpty == true) {
-              List<HomeMeasurementData> huyetAps = state.model.measurements!
-                  .where((e) => e.title.toLowerCase() == "huyết áp")
-                  .toList();
-              _haveInputBloodpressureAlready = huyetAps.isNotEmpty &&
-                  huyetAps.first.value1?.isNotEmpty == true &&
-                  huyetAps.first.value1 != "--";
-
-              List<HomeMeasurementData> dinduongs = state.model.measurements!
-                  .where((e) => e.title.toLowerCase() == "dinh dưỡng")
-                  .toList();
-              _haveInputFoodAlready = dinduongs.isNotEmpty &&
-                  dinduongs.first.value1?.isNotEmpty == true &&
-                  dinduongs.first.value1 != "--";
-            }
-
-            _haveInputGlucoseAlready = state.model.measurements?.isNotEmpty ==
-                    true &&
-                state.model.measurements?.first.value1?.isNotEmpty == true &&
-                state.model.measurements?.first.value1 != "--";
+            // HomeBloc points a KPI at its detail route only when it has data
+            // (else at its intro/input). Matching on that route instead of
+            // the localized title keeps this right in English too.
+            final measurements = state.model.measurements ?? const [];
+            bool hasData(String detailRoute) =>
+                measurements.any((e) => e.navigatorName == detailRoute);
+            _haveInputGlucoseAlready =
+                hasData(NavigatorName.detail_blood_sugar);
+            _haveInputBloodpressureAlready =
+                hasData(NavigatorName.detail_blood_pressure);
+            _haveInputFoodAlready = hasData(NavigatorName.detail_food);
+            _hasExerciseData = hasData(NavigatorName.exercrise_dashboard);
             _haveInputExerciseAlready =
                 state.model.activities?.isNotEmpty == true;
           }
 
+          final viewFlags = _viewFlags;
+          final dailyCareConfig = _dailyCareConfig;
           Widget activitiesW = HomeActivity(
             activities: stateLoaded?.activities ?? [],
-            hasReminder: (stateLoaded?.reminders ?? []).isNotEmpty,
+            reminders: stateLoaded?.reminders ?? [],
+            hasProgram: viewFlags.hasProgram,
             expanded: _isActivityReminerExpanded,
-            loading: stateLoaded?.activityLoading ?? false,
-            onExpand: () {
-              setState(() {
-                _isActivityExpanded = true;
-              });
-            },
-            onCollapse: () {
-              setState(() {
-                _isActivityExpanded = false;
-              });
-            },
+            loading: (stateLoaded?.activityLoading ?? false) ||
+                (stateLoaded?.reminderLoading ?? false),
+            onToggleExpanded: () => setState(
+                () => _isActivityReminerExpanded = !_isActivityReminerExpanded),
+            onViewProgram: _viewMoreActivity,
             onAddActivity: () {
               Navigator.pushNamed(context, NavigatorName.add_goal);
             },
-            onViewMore: _viewMoreActivity,
             onActivityTap: (activity) => _onSelectGoal(activity.type,
                 smartGoal: activity.smartGoal, title: activity.title),
-          );
-
-          Widget reminderW = HomeReminder(
-            reminders: stateLoaded?.reminders ?? [],
-            loading: stateLoaded?.reminderLoading ?? false,
-            onAdd: () {
-              Navigator.pushNamed(context, NavigatorName.add_reminder,
-                  arguments: {'type': 'input'});
-            },
-            onItemTap: (reminder) async {
+            onReminderTap: (reminder) {
               final String eventName = "home_select_activity";
               TrackingManager.trackEvent(eventName, _screenName, params: {
                 "object_title": reminder.title,
@@ -779,60 +824,37 @@ class _HomeControllerState extends State<HomeController>
               Navigator.pushNamed(context, NavigatorName.add_reminder,
                   arguments: {'type': 'update', 'id': reminder.id});
             },
-            expanded: _isActivityReminerExpanded,
-            onExpand: () {
-              setState(() {
-                _isReminderExpanded = true;
-              });
-            },
-            onCollapse: () {
-              setState(() {
-                _isReminderExpanded = false;
-              });
-            },
           );
 
           Widget utilitiesW = HomeUtilities(
-            utilities: stateLoaded?.utilities ?? [],
+            utilities: [
+              ...HomeDailyCareCatalog.items(dailyCareConfig.gridFor(viewFlags)),
+              HomeDailyCareCatalog.viewAll,
+            ],
+            showHealthProfileDot: viewFlags.hasUnviewedRecord,
             onTap: (utility) {
-              _debouncer.run(() {
-                // track event
-                final String eventName = "home_select_utility";
-                TrackingManager.trackEvent(eventName, _screenName, params: {
-                  "object_title": utility.title,
-                });
+              final now = DateTime.now();
+              if (_lastUtilityTapAt != null &&
+                  now.difference(_lastUtilityTapAt!) <
+                      const Duration(milliseconds: 500)) {
+                return;
+              }
+              _lastUtilityTapAt = now;
 
-                final routeName = utility.navigatorName;
-                // case show all utilities
-                if (routeName == NavigatorName.utilities) {
-                  final utilities = BlocProvider.of<HomeBloc>(context)
-                      .getAllUtilities(
-                          full: true,
-                          bcbStatus: stateLoaded?.model.bcbStatus ?? false);
-                  Navigator.pushNamed(context, routeName, arguments: utilities);
-                  return;
-                }
-
-                // other navigate case
-                if (routeName.startsWith("/")) {
-                  Navigator.pushNamed(context, routeName);
-                  return;
-                }
-
-                // special case for utilities
-                switch (routeName) {
-                  case "share":
-                    String? shareLink = BranchioLinkConfig.instance.shareLink;
-                    if (shareLink != null) {
-                      AppShare.instance.userReferralCode(context, shareLink);
-                    }
-                    return;
-                  default:
-                    break;
-                }
-                Console.log("missing handler for routeName: $routeName");
-                BotToast.showText(text: "Chức năng đang được phát triển");
+              // track event
+              final String eventName = "home_select_utility";
+              TrackingManager.trackEvent(eventName, _screenName, params: {
+                "object_title": utility.title,
+                "slug": utility.slug,
               });
+
+              if (utility.slug == HomeDailyCareSlug.viewAll) {
+                Navigator.pushNamed(context, NavigatorName.utilities,
+                    arguments: HomeDailyCareCatalog.items(
+                        dailyCareConfig.allFor(viewFlags)));
+                return;
+              }
+              HomeDailyCareNavigator.open(context, utility);
             },
           );
 
@@ -840,39 +862,19 @@ class _HomeControllerState extends State<HomeController>
           //     stateLoaded?.activityLoading == false &&
           //         !(stateLoaded?.reminders?.isNotEmpty == true);
 
-          bool isActivityReminderEmpty =
-              (stateLoaded?.activities ?? []).isEmpty &&
-                  (stateLoaded?.reminders ?? []).isEmpty;
-
-          bool isActivityReminderHaveMore =
-              // Expand more when have more than 5 items (included activities + reminders)
-              (stateLoaded?.activities ?? []).length +
-                          (stateLoaded?.reminders ?? []).length >
-                      5 ||
-                  // Also expand when have more than 3 activities or 2 reminders
-                  (stateLoaded?.activities ?? []).length > 3 ||
-                  (stateLoaded?.reminders ?? []).length > 2;
-
-          final allBanners = (stateLoaded?.banners ?? [])
-              .where((banner) => banner.imageBannerUrl?.url?.isNotEmpty == true)
-              .toList();
-
-          List<String> banners =
-              allBanners.map((banner) => banner.imageBannerUrl!.url!).toList();
-
-          List<String> bannerLinks =
-              allBanners.map((banner) => banner.link ?? '').toList();
-
           return RefreshIndicator(
             onRefresh: _pullToRefresh,
             child: Scaffold(
-              backgroundColor: const Color(0xFFE8F3F3),
+              backgroundColor: R.color.backgroundColorNew,
               body: Column(
                 children: [
                   DecoratedBox(
                     decoration: BoxDecoration(
                       gradient: LinearGradient(
-                        colors: [Color(0xff116459), Color(0xff22cab4)],
+                        colors: [
+                          R.color.homeHeaderGradientBottom,
+                          R.color.homeHeaderGradientTop
+                        ],
                         stops: [0.01, 0.99],
                         begin: Alignment.bottomCenter,
                         end: Alignment.topCenter,
@@ -885,475 +887,162 @@ class _HomeControllerState extends State<HomeController>
                     child: SingleChildScrollView(
                       child: Column(
                         children: [
-                          // Summary
-                          MeasurementSummary(
-                            inlineMeasurements: model?.inlineMeasurements ?? [],
-                            measurements: model?.measurements ?? [],
-                            onAddMeasurement: () =>
-                                _showAddMeasurement(context),
-                            onHealthProfile: () {
-                              if (model?.hasBundle == true) {
-                                Navigator.pushNamed(
-                                  context,
-                                  NavigatorName.view_test_result,
-                                );
-                              }
-                            },
-                            onHbA1cTap:
-                                MeasurementSummary.createHbA1cCallback(context),
-                            onMeasurement: (routeName, args, title) async {
-                              // track event
-                              final String eventName = "home_select_kpi";
-                              TrackingManager.trackEvent(eventName, _screenName,
-                                  params: {
-                                    "object_title": title,
-                                  });
-                              // case require weight input
-                              if (_checkWeightInputDialog(routeName,
-                                      args: args) ==
-                                  false) {
-                                return;
-                              }
-                              // case input glucose
-                              if (await _showGlucoseAddBottomSheet(routeName) ==
-                                  false) {
-                                return;
-                              }
-                              // check first time open blood pressure intro
-                              if (routeName ==
-                                      NavigatorName.add_blood_pressure &&
-                                  !_haveInputBloodpressureAlready) {
-                                Navigator.of(context).pushNamed(NavigatorName
-                                    .blood_pressure_intro_1st_page);
-                                return;
-                              }
-                              // Nutrition: same source as KPI ("dinh dưỡng" row)
-                              if (routeName == NavigatorName.add_food ||
-                                  routeName == NavigatorName.detail_food ||
-                                  routeName ==
-                                      NavigatorName.nutrient_intro_1st_page) {
-                                _pushNutritionEntry(context);
-                                return;
-                              }
-                              // case input exercise
-                              if (await _showExercriseAddBottomSheet(
-                                      routeName) ==
-                                  false) {
-                                return;
-                              }
-
-                              // case HbA1C navigation with data checking
-                              if (routeName == NavigatorName.detail_hba1c ||
-                                  (title != null &&
-                                      title.toLowerCase().contains('hba1c'))) {
-                                await HbA1cNavigationHelper.navigateToHbA1C(
-                                    context);
-                                return;
-                              }
-
-                              if (routeName == NavigatorName.add_bmi) {
-                                BmiBloc _bmiBloc = context.read();
-                                var additionalArg = {
-                                  AddBmiPage.bmiBlocKey: _bmiBloc,
-                                };
-                                var newArgs = (args?..addAll(additionalArg)) ??
-                                    additionalArg;
-                                Navigator.pushNamed(
-                                  context,
-                                  routeName!,
-                                  arguments: newArgs,
-                                ).then((value) {
-                                  if (_bmiBloc.hasModifiedData)
-                                    _homeBloc.add(FetchHome());
-                                  _bmiBloc.hasModifiedData = false;
-                                });
-                                return;
-                              }
-                              // others
-                              if (routeName != null) {
-                                Navigator.pushNamed(context, routeName,
-                                    arguments: args);
-                              }
-                            },
-                            loading: stateLoaded?.measurementLoading ?? true,
-                            hasBundle: model?.hasBundle ?? false,
-                            examResultCount: _examResultCount,
-                          ),
-
-                          const SizedBox(height: 16.0),
-
-                          // // Activities
-                          // Padding(
-                          //   padding:
-                          //       const EdgeInsets.symmetric(horizontal: 12.0),
-                          //   child: HomeActivity(
-                          //     activities: stateLoaded?.activities ?? [],
-                          //     expanded: _isActivityExpanded,
-                          //     loading: stateLoaded?.activityLoading ?? false,
-                          //     onExpand: () {
-                          //       setState(() {
-                          //         _isActivityExpanded = true;
-                          //       });
-                          //     },
-                          //     onCollapse: () {
-                          //       setState(() {
-                          //         _isActivityExpanded = false;
-                          //       });
-                          //     },
-                          //     onAddActivity: () {
-                          //       Navigator.pushNamed(
-                          //           context, NavigatorName.add_goal);
-                          //     },
-                          //     onViewMore: _viewMoreActivity,
-                          //     onActivityTap: (activity) => _onSelectGoal(
-                          //         activity.type,
-                          //         smartGoal: activity.smartGoal,
-                          //         title: activity.title),
-                          //   ),
-                          // ),
-
-                          if (banners.isNotEmpty)
-                            Container(
-                              padding: EdgeInsets.symmetric(horizontal: 12.0),
-                              alignment: Alignment.center,
-                              child: CarouselSlider.builder(
-                                options: CarouselOptions(
-                                  autoPlay: banners.length > 1 ? true : false,
-                                  aspectRatio: 16 / 7,
-                                  autoPlayInterval: Duration(seconds: 3),
-                                  viewportFraction: 1.0,
-                                  initialPage: 0,
-                                  padEnds: true,
-                                ),
-                                itemCount: allBanners.length,
-                                itemBuilder: (BuildContext context, int index,
-                                        int pageViewIndex) =>
-                                    ClipRRect(
-                                  borderRadius: BorderRadius.circular(8.0),
-                                  child: GestureDetector(
-                                    onTap: () async {
-                                      await TrackingManager.trackEvent(
-                                          'home_select_banner', _screenName,
-                                          params: {
-                                            "object_title": stateLoaded
-                                                    ?.banners?[index].title ??
-                                                '',
-                                            "index": index,
-                                          });
-                                      final selectedBanner = allBanners[index];
-                                      final isWebinar = (selectedBanner
-                                                  .accountId !=
-                                              null &&
-                                          selectedBanner
-                                              .accountId!.isNotEmpty &&
-                                          selectedBanner.accountId !=
-                                              '00000000-0000-0000-0000-000000000000' &&
-                                          selectedBanner.eventType != null);
-
-                                      if (isWebinar &&
-                                          selectedBanner.id != null) {
-                                        Navigator.pushNamed(
-                                          context,
-                                          NavigatorName.webinar_info,
-                                          arguments: {'id': selectedBanner.id},
-                                        );
-                                      } else {
-                                        if (bannerLinks[index].isEmpty) {
-                                          return;
-                                        }
-                                        await BranchioLinkConfig.instance
-                                            .openLink(bannerLinks[index]);
-                                      }
-                                    },
-                                    child: NetWorkImageWidget(
-                                      imageUrl: banners[index],
-                                      fit: BoxFit.cover,
-                                      width: 400.w,
-                                      // height: 110.h,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-
-                          const SizedBox(height: 16.0),
-
-                          // TODO: View campaign test result button
-                          // Padding(
-                          //   padding:
-                          //       const EdgeInsets.symmetric(horizontal: 12.0),
-                          //   child: SizedBox(
-                          //     width: double.infinity,
-                          //     height: 48.0,
-                          //     child: ElevatedButton(
-                          //       style: ElevatedButton.styleFrom(
-                          //         elevation: 0,
-                          //         backgroundColor: R.color.greenGradientBottom,
-                          //         foregroundColor: Colors.white,
-                          //         shape: RoundedRectangleBorder(
-                          //           borderRadius: BorderRadius.circular(12.0),
-                          //         ),
-                          //       ),
-                          //       onPressed: () {
-                          //         Navigator.pushNamed(
-                          //           context,
-                          //           NavigatorName.view_test_result,
-                          //           arguments: {
-                          //             'campaignId':
-                          //                 '1efb9d66-aae0-4ffd-0164-08deab468abc',
-                          //           },
-                          //         );
-                          //       },
-                          //       child: const Text(
-                          //         "Kết quả xét nghiệm",
-                          //         style: TextStyle(
-                          //           fontSize: 16.0,
-                          //           fontWeight: FontWeight.w700,
-                          //         ),
-                          //       ),
-                          //     ),
-                          //   ),
-                          // ),
-
-                          // const SizedBox(height: 16.0),
-
-                          Padding(
-                            padding:
-                                const EdgeInsets.symmetric(horizontal: 12.0),
-                            child: AnimatedSize(
-                              duration: const Duration(milliseconds: 300),
-                              alignment: Alignment.topCenter,
-                              child: Container(
+                          // Summary (KPI / empty card). Hidden until the first
+                          // HomeModel arrives so the empty card never flashes.
+                          if (model != null || state is HomeError)
+                            Padding(
                                 padding:
-                                    const EdgeInsets.fromLTRB(16, 20, 16, 16),
-                                decoration: BoxDecoration(
-                                  borderRadius:
-                                      BorderRadius.all(Radius.circular(16.0)),
-                                  color: Colors.white,
-                                  border: Border.all(
-                                      color: const Color(0xFFE4E4E7),
-                                      width: 1.0),
-                                ),
-                                child: Column(
-                                  children: [
-                                    Row(
-                                      mainAxisAlignment:
-                                          MainAxisAlignment.spaceBetween,
-                                      children: [
-                                        Text(
-                                          R.string.goal_of_day.tr(),
-                                          style: TextStyle(
-                                            fontSize: 18.0,
-                                            fontWeight: FontWeight.bold,
-                                            color: R.color.color0xff27272A,
-                                          ),
-                                        ),
-                                        SizedBox(
-                                          height: 24.0,
-                                          child: stateLoaded?.activityLoading ??
-                                                  false
-                                              ? Align(
-                                                  alignment:
-                                                      Alignment.centerRight,
-                                                  child: Padding(
-                                                    padding:
-                                                        const EdgeInsets.only(
-                                                            right: 4.0),
-                                                    child: SizedBox(
-                                                      child:
-                                                          CircularProgressIndicator(
-                                                              strokeWidth: 2.0),
-                                                      width: 16.0,
-                                                      height: 16.0,
-                                                    ),
-                                                  ),
-                                                )
-                                              : TextButton(
-                                                  style: TextButton.styleFrom(
-                                                    padding: EdgeInsets.zero,
-                                                    textStyle: TextStyle(
-                                                      fontSize: 14.0,
-                                                      fontWeight:
-                                                          FontWeight.bold,
-                                                      color: R.color
-                                                          .greenGradientBottom,
-                                                    ),
-                                                  ),
-                                                  onPressed: _viewMoreActivity,
-                                                  child: Text(
-                                                    R.string.more.tr(),
-                                                    style: TextStyle(
-                                                        color: R
-                                                            .color.burntOrange),
-                                                  ),
-                                                ),
-                                        ),
-                                      ],
-                                    ),
+                                    const EdgeInsets.fromLTRB(12, 12, 12, 0),
+                                child: MeasurementSummary(
+                                  inlineMeasurements:
+                                      model?.inlineMeasurements ?? [],
+                                  measurements: model?.measurements ?? [],
+                                  flags: viewFlags,
+                                  onAddMeasurement: () =>
+                                      _showAddMeasurement(context),
+                                  onConnectDevice: () => Navigator.pushNamed(
+                                      context,
+                                      NavigatorName.connect_device_app),
+                                  // Only shown when there is a record (no bundle
+                                  // requirement any more).
+                                  onHealthProfile: () => Navigator.pushNamed(
+                                      context, NavigatorName.view_test_result),
+                                  onHbA1cTap:
+                                      MeasurementSummary.createHbA1cCallback(
+                                          context),
+                                  onMeasurement:
+                                      (routeName, args, title) async {
+                                    // track event
+                                    final String eventName = "home_select_kpi";
+                                    TrackingManager.trackEvent(
+                                        eventName, _screenName,
+                                        params: {
+                                          "object_title": title,
+                                        });
+                                    // case require weight input
+                                    if (_checkWeightInputDialog(routeName,
+                                            args: args) ==
+                                        false) {
+                                      return;
+                                    }
+                                    // case input glucose
+                                    if (await _showGlucoseAddBottomSheet(
+                                            routeName) ==
+                                        false) {
+                                      return;
+                                    }
+                                    // check first time open blood pressure intro
+                                    if (routeName ==
+                                            NavigatorName.add_blood_pressure &&
+                                        !_haveInputBloodpressureAlready) {
+                                      Navigator.of(context).pushNamed(
+                                          NavigatorName
+                                              .blood_pressure_intro_1st_page);
+                                      return;
+                                    }
+                                    // Nutrition: same source as KPI ("dinh dưỡng" row)
+                                    if (routeName == NavigatorName.add_food ||
+                                        routeName ==
+                                            NavigatorName.detail_food ||
+                                        routeName ==
+                                            NavigatorName
+                                                .nutrient_intro_1st_page) {
+                                      _pushNutritionEntry(context);
+                                      return;
+                                    }
+                                    // case input exercise
+                                    if (await _showExercriseAddBottomSheet(
+                                            routeName) ==
+                                        false) {
+                                      return;
+                                    }
 
-                                    // REMINDERS
-                                    reminderW,
+                                    // case HbA1C navigation with data checking
+                                    if (routeName ==
+                                            NavigatorName.detail_hba1c ||
+                                        (title != null &&
+                                            title
+                                                .toLowerCase()
+                                                .contains('hba1c'))) {
+                                      await HbA1cNavigationHelper
+                                          .navigateToHbA1C(context);
+                                      return;
+                                    }
 
-                                    // ACTIVITIES
-                                    activitiesW,
+                                    if (routeName == NavigatorName.add_bmi) {
+                                      BmiBloc _bmiBloc = context.read();
+                                      var additionalArg = {
+                                        AddBmiPage.bmiBlocKey: _bmiBloc,
+                                      };
+                                      var newArgs = (args
+                                            ?..addAll(additionalArg)) ??
+                                          additionalArg;
+                                      Navigator.pushNamed(
+                                        context,
+                                        routeName!,
+                                        arguments: newArgs,
+                                      ).then((value) {
+                                        if (_bmiBloc.hasModifiedData)
+                                          _homeBloc.add(FetchHome());
+                                        _bmiBloc.hasModifiedData = false;
+                                      });
+                                      return;
+                                    }
+                                    // others
+                                    if (routeName != null) {
+                                      Navigator.pushNamed(context, routeName,
+                                          arguments: args);
+                                    }
+                                  },
+                                )),
 
-                                    Builder(builder: (context) {
-                                      if (isActivityReminderEmpty ||
-                                          !isActivityReminderHaveMore)
-                                        return const SizedBox.shrink();
-                                      return Padding(
-                                        padding:
-                                            const EdgeInsets.only(top: 4.0),
-                                        child: InkWell(
-                                          onTap: _isActivityReminerExpanded
-                                              ? () => setState(() {
-                                                    _isActivityReminerExpanded =
-                                                        false;
-                                                  })
-                                              : () => setState(() {
-                                                    _isActivityReminerExpanded =
-                                                        true;
-                                                  }),
-                                          child: Row(
-                                            mainAxisSize: MainAxisSize.min,
-                                            mainAxisAlignment:
-                                                MainAxisAlignment.center,
-                                            children: [
-                                              Text(
-                                                _isActivityReminerExpanded
-                                                    ? "Thu gọn"
-                                                    : "Mở rộng",
-                                                style: TextStyle(
-                                                  fontSize: 14.0,
-                                                  color:
-                                                      R.color.primaryGreyColor,
-                                                  height: 20.0 / 14.0,
-                                                ),
-                                              ),
-                                              const SizedBox(width: 6.0),
-                                              Icon(
-                                                _isActivityReminerExpanded
-                                                    ? Icons.keyboard_arrow_up
-                                                    : Icons.keyboard_arrow_down,
-                                                color: R.color.primaryGreyColor,
-                                                size: 20.0,
-                                              ),
-                                            ],
-                                          ),
-                                        ),
-                                      );
-                                    }),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ),
+                          // Order (Figma §7): KPI → activities → benefits →
+                          // daily care → events & news.
+                          const SizedBox(height: 12.0),
 
-                          if (model?.hasBundle == true) ...
-                            [
-                              const SizedBox(height: 16.0),
-                              const Padding(
-                                padding: EdgeInsets.symmetric(horizontal: 12.0),
-                                child: HomeBenefitSection(),
-                              ),
-                            ],
-
-                          const SizedBox(height: 16.0),
-
-                          // Utilities
+                          // Today's activities + reminders
                           Padding(
                             padding:
                                 const EdgeInsets.symmetric(horizontal: 12.0),
-                            child: utilitiesW,
+                            child: activitiesW,
                           ),
 
-                          // // Reminder >< Utilities
-                          // Padding(
-                          //   padding:
-                          //       const EdgeInsets.symmetric(horizontal: 12.0),
-                          //   child: needSwapReminderAndUtilities
-                          //       ? utilitiesW
-                          //       : reminderW,
-                          // ),
-
-                          // const SizedBox(height: 16.0),
-
-                          // // Utilities >< Reminder
-                          // Padding(
-                          //   padding:
-                          //       const EdgeInsets.symmetric(horizontal: 12.0),
-                          //   child: needSwapReminderAndUtilities
-                          //       ? reminderW
-                          //       : utilitiesW,
-                          // ),
-
-                          const SizedBox(height: 16.0),
-
-                          // Lessons
-                          if (stateLoaded?.lessons != null &&
-                              stateLoaded!.lessons!.isNotEmpty) ...[
+                          if (viewFlags.hasBundle) ...[
+                            const SizedBox(height: 12.0),
                             Padding(
                               padding:
                                   const EdgeInsets.symmetric(horizontal: 12.0),
-                              child: HomeLesson(
-                                lessons: stateLoaded.lessons!,
-                                onLessonTap: (lesson) async {
-                                  ActivityListTracking.clickLessonItem(
-                                    objectId: lesson.id,
-                                    objectIndex:
-                                        stateLoaded!.lessons!.indexOf(lesson),
-                                    objectTitle: lesson.name,
-                                  );
-
-                                  await NavigationUtil.navigatePage(
-                                    context,
-                                    LessonDetailPage(
-                                      lessonType: lesson.type,
-                                      lessonId: lesson.id,
-                                      onComplete: (_, __) {},
-                                    ),
-                                  );
-                                },
-                                onLike: (lesson) {},
-                                onComment: (lesson) {},
-                                onShare: (lesson) {
-                                  _homeBloc.shareLesson(lesson.id, context);
-                                },
+                              child: HomeBenefitSection(
+                                hasRecord: viewFlags.hasRecord,
+                                partnerLogoUrl: model?.bundlePartnerLogoUrl,
+                                description: model?.bundleDescription,
                               ),
                             ),
-                            const SizedBox(height: 16.0),
                           ],
 
-                          // Popular News
-                          Padding(
-                            padding:
-                                const EdgeInsets.symmetric(horizontal: 12.0),
-                            child: HomeNews(
-                              items: stateLoaded?.news ?? [],
-                              onViewMore: () {},
-                              onNewsTap: (news) async {
-                                await TrackingManager.trackEvent(
-                                    'home_select_news', _screenName,
-                                    params: {
-                                      "object_title": news.title,
-                                      "index": stateLoaded?.news?.indexWhere(
-                                          (element) => element.id == news.id),
-                                    });
-                                if (news.enableLink) {
-                                  _launchInBrowser(news.link!);
-                                } else {
-                                  Navigator.pushNamed(
-                                    context,
-                                    NavigatorName.news_detail,
-                                    arguments: {'id': news.id},
-                                  );
-                                }
-                              },
-                              onLike: (news) {},
-                              onComment: (news) {},
-                              onShare: (news) {},
+                          // Daily care
+                          if (model != null || state is HomeError) ...[
+                            const SizedBox(height: 12.0),
+                            Padding(
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 12.0),
+                              child: utilitiesW,
                             ),
-                          ),
+                          ],
+
+                          // Events & news
+                          if ((stateLoaded?.news ?? []).isNotEmpty) ...[
+                            const SizedBox(height: 12.0),
+                            Padding(
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 12.0),
+                              child: HomeNews(
+                                items: stateLoaded!.news!,
+                                onNewsTap: (post) =>
+                                    _onNewsTap(post, stateLoaded!.news!),
+                              ),
+                            ),
+                          ],
 
                           const SizedBox(height: 32.0),
 
@@ -1376,7 +1065,7 @@ class _HomeControllerState extends State<HomeController>
 
     print('[ONBOARDING] _showWelcomeDialog with zaloGroup: $zaloGroup');
 
-    final result = await NavigationUtil.navigatePage(
+    await NavigationUtil.navigatePage(
       context,
       WelcomePackageScreenPage(
         icon: isRoadmap
@@ -1393,11 +1082,10 @@ class _HomeControllerState extends State<HomeController>
         zaloGroup: zaloGroup,
       ),
     );
-    if (result == false && mounted) {
-      setState(() {
-        _isDisplayedWelcome = false;
-      });
-    }
+    // Closed with back: not marked as seen on the server,
+    // so it comes back on pull-to-refresh or the next launch. Resetting
+    // _isDisplayedWelcome here reopened it on the very next build — an
+    // endless loop the user could only leave via Zalo or "Đặt lịch tư vấn".
   }
 
   // Button "Thêm chỉ số"
@@ -1426,9 +1114,22 @@ class _HomeControllerState extends State<HomeController>
         if (await _showGlucoseAddBottomSheet(item.navigatorName) == false) {
           return;
         }
-        // case dinh duong — uses home measurement state (see _haveInputFoodAlready)
+        // Same rule for every KPI here: no data yet → its intro first,
+        // else straight to input (glucose is handled just above).
+        if (item.navigatorName == NavigatorName.add_blood_pressure &&
+            !_haveInputBloodpressureAlready) {
+          Navigator.pushNamed(
+              context, NavigatorName.blood_pressure_intro_1st_page);
+          return;
+        }
         if (item.navigatorName == NavigatorName.add_food) {
-          _pushNutritionEntry(context);
+          // Same as glucose / blood pressure: Home's own KPI (energyCard)
+          // decides, no extra request.
+          if (_haveInputFoodAlready) {
+            FoodActionPopup.show(context);
+          } else {
+            Navigator.pushNamed(context, NavigatorName.nutrient_intro_1st_page);
+          }
           return;
         }
         // case HbA1C - check if user has data
@@ -1448,8 +1149,7 @@ class _HomeControllerState extends State<HomeController>
           return;
         }
         // others
-        // CHEAT CODE : Vận Động -> Vận Động Bước 1
-        if (item.title == "Vận động") {
+        if (item.navigatorName == NavigatorName.exercrise_onboarding) {
           if (_hasExerciseData) {
             // disable diablog if user has already input exercise
             showActivityInputMethodSelection();
@@ -1485,7 +1185,7 @@ class _HomeControllerState extends State<HomeController>
       builder: (context) => dialog,
       isScrollControlled: true,
       elevation: 1,
-      backgroundColor: Colors.black,
+      backgroundColor: Colors.transparent,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.only(
           topLeft: Radius.circular(12),
@@ -1752,6 +1452,7 @@ class _HomeControllerState extends State<HomeController>
 
   Future<void> _onSelectGoal(ScheduleType type,
       {SmartGoalList? smartGoal, required String title}) async {
+    SmartGoalNavigationUtil.setConfig(_smartGoalConfig());
     await SmartGoalNavigationUtil.onSelectGoal(
       context,
       type,
@@ -1761,6 +1462,39 @@ class _HomeControllerState extends State<HomeController>
         _refresh();
       },
     );
+  }
+
+  /// Keeps the rules of the old banner carousel (position 9) and news list
+  /// (position 1) now that both share one carousel:
+  /// - events → webinar screen;
+  /// - banners → their link via Branch (deep link or external), else nothing;
+  /// - news → browser when `enableLink`, else the news detail screen.
+  Future<void> _onNewsTap(
+      LearningPostModel post, List<LearningPostModel> posts) async {
+    final isBanner = post.positions.contains(9) && !post.positions.contains(1);
+    TrackingManager.trackEvent(
+        isBanner ? 'home_select_banner' : 'home_select_news', _screenName,
+        params: {
+          "object_title": post.title,
+          "index": posts.indexWhere((element) => element.id == post.id),
+        });
+    if (!mounted) return;
+    if (HomeNews.isEvent(post) && post.id != null) {
+      Navigator.pushNamed(context, NavigatorName.webinar_info,
+          arguments: {'id': post.id});
+      return;
+    }
+    final link = post.link ?? '';
+    if (isBanner) {
+      if (link.isNotEmpty) await BranchioLinkConfig.instance.openLink(link);
+      return;
+    }
+    if (post.enableLink && link.isNotEmpty) {
+      _launchInBrowser(link);
+      return;
+    }
+    Navigator.pushNamed(context, NavigatorName.news_detail,
+        arguments: {'id': post.id});
   }
 
   void _viewMoreActivity() {
@@ -1792,12 +1526,11 @@ class _HomeControllerState extends State<HomeController>
     }
   }
 
-  /// Opens nutrition detail or first-time intro from home KPI state.
+  /// Opens the nutrition dashboard, like the blood pressure KPI. `energyCard`
+  /// only counts today's meals (FOOD-1), so "no kcal today" doesn't mean
+  /// "never logged": the dashboard itself sends a user with no meal in the
+  /// widest range to the intro (`FoodOverviewController`).
   void _pushNutritionEntry(BuildContext context) {
-    if (_haveInputFoodAlready) {
-      Navigator.pushNamed(context, NavigatorName.detail_food);
-    } else {
-      Navigator.pushNamed(context, NavigatorName.nutrient_intro_1st_page);
-    }
+    Navigator.pushNamed(context, NavigatorName.detail_food);
   }
 }

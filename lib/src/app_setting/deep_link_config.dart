@@ -17,6 +17,9 @@ class DeepLinkConfig {
       {required Function(String? code) onHaveLink}) {
     instance._subLink = instance._appLinks.uriLinkStream.listen((Uri? uri) {
       if (uri == null) return;
+      // Link CHC do ChcLinkHandler (cùng nghe stream này) xử lý; không được
+      // coi là mã chia sẻ hồ sơ/mã giới thiệu (6 ký tự cuối của token).
+      if (ChcLinkHandler.instance.isChcLink(uri)) return;
       String link = uri.toString();
       bool haveMeetLink = _tryCaptureMeetLink(link);
       if (haveMeetLink) return;

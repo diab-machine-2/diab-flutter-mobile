@@ -9,7 +9,6 @@ import 'package:medical/src/modal/food/food_category_model.dart';
 import 'package:medical/src/repo/food/food_client.dart';
 import 'package:medical/src/widget/Food/widget/favorite_food.dart';
 import 'package:medical/src/widget/Food/widget/food_choosen.dart';
-import 'package:medical/src/widget/Food/widget/near_food.dart';
 import 'package:medical/src/widget/Food/widget/search_food.dart';
 import 'package:medical/src/widget/Food/widget/food_list_by_category.dart';
 import 'package:medical/src/widget/Food/widget/all_food_tab.dart';

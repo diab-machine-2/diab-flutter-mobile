@@ -13,6 +13,9 @@ import 'package:medical/src/widget/base/base_state.dart';
 import 'package:medical/src/widget/base/custom_appbar.dart';
 import 'package:medical/src/widget/home/widget/home_support_functions.dart';
 import 'package:medical/src/widgets/gap_widget.dart';
+import 'package:medical/src/widgets/shimmer_box.dart';
+import 'benefit_availability_guard.dart';
+import 'benefit_booking_quota_gate.dart';
 import 'benefit_introduce_bundle_cubit.dart';
 
 class BenefitIntroduceBundlePage extends StatefulWidget {
@@ -29,8 +32,14 @@ class BenefitIntroduceBundlePage extends StatefulWidget {
 }
 
 class _BenefitIntroduceBundlePageState
-    extends BaseState<BenefitIntroduceBundlePage> {
+    extends BaseState<BenefitIntroduceBundlePage>
+    with SingleTickerProviderStateMixin {
   late final BenefitIntroduceBundleCubit _cubit;
+
+  late final AnimationController _shimmerController = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1200),
+  )..repeat();
 
   @override
   void initState() {
@@ -49,6 +58,12 @@ class _BenefitIntroduceBundlePageState
   }
 
   @override
+  void dispose() {
+    _shimmerController.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     return Scaffold(
       body: BlocProvider.value(
@@ -56,26 +71,222 @@ class _BenefitIntroduceBundlePageState
         child: BlocConsumer<BenefitIntroduceBundleCubit,
             BenefitIntroduceBundleState>(
           listener: (context, state) {
-            if (state is BenefitIntroduceBundleFailure) {
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(content: Text(state.message)),
-              );
+            // Failure's message is already shown by `_buildEmpty` below.
+            if (state is BenefitIntroduceBundleUnavailable) {
+              // As the program-tab root there's nothing to pop — just refresh
+              // Home (it switches the tab) and keep the empty state below.
+              BenefitAvailabilityGuard.handleUnavailable(
+                  silent: widget.hideBackButton);
             }
           },
           builder: (context, state) {
             if (state is BenefitIntroduceBundleLoading) {
-              return const Center(child: CircularProgressIndicator());
+              return _buildLoadingSkeleton(context);
             }
             if (state is BenefitIntroduceBundleSuccess) {
               final data = state.data;
               if (data == null) {
-                return Center(child: Text(R.string.no_data.tr()));
+                return _buildEmpty(context, R.string.no_data.tr());
               }
               return _buildPage(context, data);
+            }
+            if (state is BenefitIntroduceBundleFailure) {
+              // e.g. the bundle was deleted server-side while Home still
+              // showed it — keep the app bar (back button) + pull-to-retry
+              // instead of a blank, dead-end screen.
+              return _buildEmpty(context, state.message);
+            }
+            if (state is BenefitIntroduceBundleUnavailable) {
+              return _buildEmpty(
+                  context, R.string.benefit_no_longer_available.tr());
             }
             return const SizedBox();
           },
         ),
+      ),
+    );
+  }
+
+  Widget _buildLoadingSkeleton(BuildContext context) {
+    Widget box({double? width, double height = 14, BorderRadius? radius}) {
+      return ShimmerBox(
+        animation: _shimmerController,
+        width: width,
+        height: height,
+        borderRadius: radius ?? const BorderRadius.all(Radius.circular(6)),
+      );
+    }
+
+    Widget headerCard() {
+      return Container(
+        padding: const EdgeInsets.all(16),
+        margin: const EdgeInsets.symmetric(horizontal: 16),
+        decoration: ShapeDecoration(
+          color: Colors.white,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                box(width: 160, height: 18),
+                box(width: 70, height: 22, radius: BorderRadius.circular(200)),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Align(
+              alignment: Alignment.centerRight,
+              child: box(width: 100, height: 14),
+            ),
+          ],
+        ),
+      );
+    }
+
+    Widget progressCard() {
+      return Container(
+        margin: const EdgeInsets.symmetric(horizontal: 16),
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: R.color.color0xFFE5E7EB),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                box(width: 120, height: 15),
+                box(width: 60, height: 14),
+              ],
+            ),
+            const SizedBox(height: 12),
+            box(height: 10, radius: BorderRadius.circular(5)),
+            const SizedBox(height: 8),
+            Align(
+              alignment: Alignment.centerRight,
+              child: box(width: 36, height: 14),
+            ),
+          ],
+        ),
+      );
+    }
+
+    Widget sectionItem({bool isLast = false}) {
+      return Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                box(width: 40, height: 40, radius: BorderRadius.circular(10)),
+                const SizedBox(width: 16),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      box(width: double.infinity, height: 14),
+                      const SizedBox(height: 8),
+                      box(width: 80, height: 12),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (!isLast)
+            Divider(height: 1, thickness: 1, color: R.color.color0xFFE5E7EB),
+        ],
+      );
+    }
+
+    Widget sectionCard(int count) {
+      return Container(
+        margin: const EdgeInsets.symmetric(horizontal: 16),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: R.color.color0xFFE5E7EB),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: List.generate(
+              count, (i) => sectionItem(isLast: i == count - 1)),
+        ),
+      );
+    }
+
+    Widget sectionTitle() {
+      return Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        child: box(width: 100, height: 15),
+      );
+    }
+
+    return Scaffold(
+      backgroundColor: R.color.backgroundColorNew,
+      body: Column(
+        children: [
+          _buildAppBar(context),
+          Expanded(
+            child: SingleChildScrollView(
+              physics: const NeverScrollableScrollPhysics(),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  headerCard(),
+                  const SizedBox(height: 16),
+                  progressCard(),
+                  const SizedBox(height: 20),
+                  sectionTitle(),
+                  const SizedBox(height: 10),
+                  sectionCard(3),
+                  const SizedBox(height: 24),
+                  sectionTitle(),
+                  const SizedBox(height: 10),
+                  sectionCard(2),
+                  const SizedBox(height: 100),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildEmpty(BuildContext context, String message) {
+    return Scaffold(
+      backgroundColor: R.color.backgroundColorNew,
+      body: Column(
+        children: [
+          _buildAppBar(context),
+          Expanded(
+            child: RefreshIndicator(
+              onRefresh: () => _cubit.refreshMyBenefit(),
+              child: LayoutBuilder(
+                builder: (context, constraints) => SingleChildScrollView(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  child: SizedBox(
+                    height: constraints.maxHeight,
+                    child: Center(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 24),
+                        child: Text(message, textAlign: TextAlign.center),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -647,11 +858,11 @@ class _BenefitIntroduceBundlePageState
     );
   }
 
-  void _onItemTap(
+  Future<void> _onItemTap(
     BuildContext context,
     MyBenefitItem item,
     BenefitBundleItemType type,
-  ) {
+  ) async {
     // `report`/`dsp` don't track a consumable quota — `quantityUsed` means
     // "ready"/"joined" for them, not remaining count (see `showProgress`).
     final bool tracksQuota = type != BenefitBundleItemType.report &&
@@ -674,6 +885,12 @@ class _BenefitIntroduceBundlePageState
             item.bookingType == Const.BENEFIT_BOOKING_AT_CLINIC) {
           mappedBookingType = Const.BENEFIT_BOOKING_AT_CLINIC;
         }
+        // The item's own counter can lag behind the server (a booking made on
+        // another device), so ask `booking-check` before opening the flow.
+        final allowed = await BenefitBookingQuotaGate.ensure(context,
+            atClinic: mappedBookingType == Const.BENEFIT_BOOKING_AT_CLINIC,
+            showViewBenefits: false);
+        if (!allowed || !context.mounted) return;
         Navigator.pushNamed(
           context,
           NavigatorName.benefit_page,
@@ -733,79 +950,8 @@ class _BenefitIntroduceBundlePageState
   }
 
   void _showOutOfQuotaDialog(BuildContext context) {
-    showDialog(
-      context: context,
-      builder: (ctx) => Dialog(
-        backgroundColor: Colors.transparent,
-        insetPadding: const EdgeInsets.symmetric(horizontal: 20),
-        child: Container(
-          padding: const EdgeInsets.fromLTRB(20, 24, 20, 20),
-          decoration: ShapeDecoration(
-            color: Colors.white,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(16),
-            ),
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              Icon(
-                Icons.info_outline,
-                size: 48,
-                color: R.color.accentColor,
-              ),
-              const SizedBox(height: 16),
-              Text(
-                R.string.benefit_out_of_quota.tr(),
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                  color: Color(0xFF172823),
-                  fontSize: 16,
-                  fontWeight: FontWeight.w600,
-                  height: 1.38,
-                ),
-              ),
-              const SizedBox(height: 24),
-              SizedBox(
-                width: double.infinity,
-                child: InkWell(
-                  onTap: () => Navigator.of(ctx).pop(),
-                  child: Container(
-                    height: 43,
-                    decoration: ShapeDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment(-0.07, -0.37),
-                        end: Alignment(0.88, 1.00),
-                        colors: [
-                          R.color.greenGradientTop,
-                          R.color.greenGradientMid,
-                          R.color.greenGradientBottom,
-                        ],
-                      ),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(200),
-                      ),
-                    ),
-                    child: Center(
-                      child: Text(
-                        R.string.close.tr(),
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 16,
-                          fontWeight: FontWeight.w700,
-                          height: 1.38,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
+    // Already on the bundle page: no "Xem quyền lợi" button.
+    BenefitQuotaDialog.show(context, showViewBenefits: false);
   }
 
   void _showUpgradePackageDialog(BuildContext context) {

@@ -1,9 +1,7 @@
 import 'dart:developer';
-import 'dart:io';
 
 import 'package:bot_toast/bot_toast.dart';
 import 'package:easy_localization/easy_localization.dart';
-import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_native_splash/flutter_native_splash.dart';
@@ -28,7 +26,9 @@ import 'package:medical/src/utils/const.dart';
 import 'package:medical/src/utils/navigation_util.dart';
 import 'package:medical/src/utils/navigator_name.dart';
 import 'package:medical/src/widget/Bmi/widget/add_bmi.dart';
+import 'package:medical/src/widget/base/base_state.dart';
 import 'package:medical/src/widget/conversation/conversations.dart';
+import 'package:medical/src/widget/force_update/force_update_gate.dart';
 import 'package:medical/src/widget/helper/notification_manager.dart';
 import 'package:medical/src/widget/helper/show_message.dart';
 import 'package:medical/src/widget/helper/tracking_manager.dart';
@@ -48,8 +48,6 @@ import 'package:medical/curved_navigation_bar/curved_navigation_bar.dart';
 import 'package:medical/src/widget/benefit/benefit_introduce_bundle_page.dart';
 import 'package:medical/src/widgets/common_page.dart';
 import 'package:medical/src/widgets/gap_widget.dart';
-import 'package:package_info_plus/package_info_plus.dart';
-import 'package:store_redirect/store_redirect.dart';
 
 // Lightweight global accessor for current tab index
 class TabbarRouteState {
@@ -72,7 +70,12 @@ class TabbarController extends StatefulWidget {
   State<TabbarController> createState() => _TabbarControllerState();
 }
 
-class _TabbarControllerState extends State<TabbarController> with Observer {
+class _TabbarControllerState extends State<TabbarController>
+    with Observer, RouteAware {
+  /// The instance that last allowed the soft update prompt. A new tabbar can
+  /// be mounted before the old one is disposed (pushReplacement), so only the
+  /// owner may switch the prompt back off.
+  static _TabbarControllerState? _softPromptOwner;
   PageController? pageController;
   // BottomTabbar? _bottomTabbar;
   late List<Widget> tabs;
@@ -124,9 +127,7 @@ class _TabbarControllerState extends State<TabbarController> with Observer {
     }
     pageController = PageController(initialPage: _initialPage);
 
-    if (Const.ENVIRONMENT_DEFAULT == 'product') {
-      await _getNewVersion();
-    }
+    // Store-version check moved to the app-wide ForceUpdateGate (app.dart).
 
     if (AppSettings.userInfo?.packageType == PackageType.free) {
       await _subscriptionCubit.getSubscriptionBanners();
@@ -281,9 +282,13 @@ class _TabbarControllerState extends State<TabbarController> with Observer {
   }
 
   void _checkExistLessonId() async {
-    // Use consume pattern: atomically read + clear the ID so no other
-    // code path can read the same value and trigger duplicate navigation.
-    final String? lessonId = BranchioLinkConfig.instance.consumeLessonId();
+    // Peek (don't consume) the lessonId — this only decides which tab to
+    // jump to. LessonTabPage is the one that actually pushes the lesson
+    // detail route once it (re)builds on the Library tab, and it consumes
+    // the id itself via removeLessonId() after navigating. Consuming it
+    // here would race LessonTabPage's own observer callback and could
+    // clear the id before LessonTabPage ever reads it.
+    final String? lessonId = BranchioLinkConfig.instance.lessonId;
     final String? activityId = BranchioLinkConfig.instance.consumeActivityId();
     if (lessonId != null) {
       _jumpTo(TabBarType.library.index);
@@ -309,7 +314,45 @@ class _TabbarControllerState extends State<TabbarController> with Observer {
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final route = ModalRoute.of(context);
+    if (route is PageRoute) routeObserver.subscribe(this, route);
+  }
+
+  // The soft "update recommended" prompt (ForceUpdateGate) may only show
+  // while this screen is the visible route — never over a pushed page.
+  @override
+  void didPush() => _syncSoftUpdatePrompt();
+
+  @override
+  void didPopNext() => _syncSoftUpdatePrompt();
+
+  @override
+  void didPushNext() => _setSoftUpdatePrompt(false);
+
+  void _syncSoftUpdatePrompt() {
+    if (!mounted) return;
+    _setSoftUpdatePrompt(ModalRoute.of(context)?.isCurrent ?? false);
+  }
+
+  void _setSoftUpdatePrompt(bool allowed) {
+    if (allowed) {
+      _softPromptOwner = this;
+    } else if (_softPromptOwner == this) {
+      _softPromptOwner = null;
+    }
+    // Called during build/dispose; the gate is an ancestor, so notify it
+    // after the frame with the final owner state.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      ForceUpdateGate.softPromptAllowed.value = _softPromptOwner != null;
+    });
+  }
+
+  @override
   void dispose() {
+    routeObserver.unsubscribe(this);
+    _setSoftUpdatePrompt(false);
     Observable.instance.removeObserver(this);
     super.dispose();
   }
@@ -403,23 +446,36 @@ class _TabbarControllerState extends State<TabbarController> with Observer {
     }
 
     if (notifyName == Const.UPDATE_HAS_BUNDLE) {
-      if (mounted) {
-        setState(() {
-          tabs = [
-            HomeController(sharedCode: widget.sharedCode),
-            _buildProgramTab(),
-            MyPlanPage(index: 0),
-            Conversations(),
-            _buildStoreTab(),
-          ];
-        });
-      }
+      // Deferred to a post-frame callback: this notification can arrive
+      // while a build is already in progress (e.g. AppSettings.hasBundle
+      // flips again inside _buildProgramTab -> checkHasBundle below), and
+      // calling setState on this ancestor mid-build throws.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          setState(() {
+            tabs = [
+              HomeController(sharedCode: widget.sharedCode),
+              _buildProgramTab(),
+              MyPlanPage(index: 0),
+              Conversations(),
+              _buildStoreTab(),
+            ];
+          });
+        }
+      });
     }
 
     if (notifyName == Const.UPDATE_SUBSCRIPTION_WITHOUT_NAVIGATE_PROGRAM) {
       NavigationUtil.popToFirst(context);
 
-      await UserClient().fetchUser().then((value) {
+      // skipNotifiUI: this handler already rebuilds `tabs` (including a
+      // fresh HomeController) below to reflect the updated user info: letting
+      // fetchUser() also broadcast "user_info_change" makes Home's own
+      // listener (_HomeControllerState.update()) re-dispatch FetchHome() a
+      // second time. This notifyName is only ever fired from
+      // home_v2.dart's _pullToRefresh() and calendar_page.dart — neither
+      // needs the broader broadcast on top of the tabs rebuild here.
+      await UserClient().fetchUser(skipNotifiUI: true).then((value) {
         // Rebuild tabs with updated user info
         setState(() {
           tabs = [
@@ -511,7 +567,9 @@ class _TabbarControllerState extends State<TabbarController> with Observer {
         backgroundColor: Colors.transparent,
         color: Colors.white,
         buttonBackgroundColor: const Color(0xFF008479),
-        normalButtonColor: const Color(0xFF9C9C9C),
+        // #666666 (was #9C9C9C, contrast ~2.7:1 on white): readable
+        // inactive tab icons and titles, ~5.7:1.
+        normalButtonColor: R.color.primaryGreyColor,
         activeButtonColor: Colors.white,
         activeButtonBorderColor: const Color(0xFFE1FAF8),
         height: 56.0,
@@ -523,17 +581,6 @@ class _TabbarControllerState extends State<TabbarController> with Observer {
         onTap: _onBottomNavigationBarTap,
       ),
     );
-  }
-
-  int _stringToInt(String versionStr) {
-    List<String> versionParts = versionStr.split('.');
-    int versionInt = 0;
-
-    for (String part in versionParts) {
-      versionInt = versionInt * 100 + int.parse(part);
-    }
-
-    return versionInt;
   }
 
   Widget _buildProgramTab() {
@@ -714,40 +761,6 @@ class _TabbarControllerState extends State<TabbarController> with Observer {
     }
   }
 
-  Future<void> _getNewVersion() async {
-    PackageInfo packageInfo = await PackageInfo.fromPlatform();
-    final _currentVersion = packageInfo.version;
-    late String storeVersion;
-    if (Platform.isAndroid) {
-      storeVersion = FirebaseRemoteSetting.instance.playStoreVersion;
-    } else if (Platform.isIOS) {
-      storeVersion = FirebaseRemoteSetting.instance.appStoreVersion;
-    }
-    bool hasNewVersion =
-        _stringToInt(storeVersion) > _stringToInt(_currentVersion);
-    if (hasNewVersion) {
-      showDialog(
-        context: context,
-        barrierDismissible: false,
-        builder: (BuildContext context) => CupertinoAlertDialog(
-          title: Text(R.string.cap_nhat.tr()),
-          content: Text(
-              R.string.mes_new_version_available.tr(args: ['$storeVersion']),
-              textAlign: TextAlign.center),
-          actions: <Widget>[
-            CupertinoDialogAction(
-              isDefaultAction: true,
-              child: Text(R.string.cap_nhat.tr()),
-              onPressed: () => StoreRedirect.redirect(
-                androidAppId: "com.vbhc.diab",
-                iOSAppId: "1569353448",
-              ),
-            )
-          ],
-        ),
-      );
-    }
-  }
 }
 
 void showPopupWeight({String? nextRoute, dynamic args, bool? hasExerciseData}) {

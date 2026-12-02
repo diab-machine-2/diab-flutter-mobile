@@ -104,9 +104,11 @@ class _BookingCLinicSelectServicePageState
   @override
   Widget build(BuildContext context) {
     final telemedicineCategories = widget.clinic.serviceList.categories
-        .where((category) =>
-            category.type == DsmesAppointmentMode.telemedicine.toString() ||
-            category.type == DsmesAppointmentMode.atClinic.toString())
+        .where((category) => isSelectableServiceCategory(
+              categoryType: category.type,
+              serviceType: widget.serviceType,
+              isExamination: _cubit.isExamination,
+            ))
         .toList();
     return Scaffold(
       body: Container(
@@ -850,4 +852,25 @@ class TrianglePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(CustomPainter oldDelegate) => false;
+}
+
+/// Whether a clinic service category can be picked on this page.
+///
+/// Telemedicine booking (the only booking that picks services — at-clinic
+/// booking has no service step and no in-app payment) shows only telemedicine
+/// categories, so an at-clinic programme can't be paid through VNPay as a
+/// video consultation. The home-examination flow keeps the old behaviour (both
+/// telemedicine and at-clinic categories) because its lab services may sit in
+/// either.
+bool isSelectableServiceCategory({
+  required String categoryType,
+  required String? serviceType,
+  required bool isExamination,
+}) {
+  final telemedicine = DsmesAppointmentMode.telemedicine.toString();
+  final atClinic = DsmesAppointmentMode.atClinic.toString();
+  if (isExamination || serviceType == null || serviceType.isEmpty) {
+    return categoryType == telemedicine || categoryType == atClinic;
+  }
+  return categoryType == serviceType;
 }

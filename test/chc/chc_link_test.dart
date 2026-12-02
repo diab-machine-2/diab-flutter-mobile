@@ -203,6 +203,15 @@ void main() {
       expect(opened, isEmpty);
     });
 
+    test('isChcLink chỉ nhận diện, không mở và không xếp hàng', () {
+      ready = true;
+      expect(handler.isChcLink(uri), isTrue);
+      expect(handler.isChcLink(Uri.parse('https://diab.com.vn/abc123')), isFalse);
+      expect(handler.isChcLink(null), isFalse);
+      expect(opened, isEmpty);
+      expect(handler.hasPending, isFalse);
+    });
+
     test('đếm màn CHC đang mở', () {
       expect(handler.isPageOpen, isFalse);
       handler.openPages++;

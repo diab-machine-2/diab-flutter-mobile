@@ -52,6 +52,11 @@ class ChcLinkHandler {
         );
   }
 
+  /// Chỉ kiểm tra [uri] có phải link CHC không (không mở, không xếp hàng).
+  /// Dùng cho các listener deeplink khác để bỏ qua link CHC, vì
+  /// [start] đã tự xử lý link CHC từ cùng stream.
+  bool isChcLink(Uri? uri) => _parser.parse(uri) != null;
+
   /// true nếu [uri] là link CHC (đã mở hoặc xếp hàng chờ) để caller bỏ qua
   /// các handler deeplink khác. [coldStart]=true: chỉ lưu chờ, mở sau splash.
   bool handleUri(Uri? uri, {bool coldStart = false}) {
