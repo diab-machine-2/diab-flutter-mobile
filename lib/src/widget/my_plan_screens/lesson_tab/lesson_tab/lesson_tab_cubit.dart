@@ -191,11 +191,16 @@ class LessonTabCubit extends Cubit<LessonTabState> {
     if (myPlanCubit.userInfo == null || AppSettings.isReloadCurrentUserInfo) {
       await myPlanCubit.getCurrentUserInfo();
     }
-    // The library always lists every lesson: no week unless a caller picks
-    // one explicitly. MyLessonsOptimizedRemoveWeek with week null returns
-    // every active lesson of the type (BE LessonService, 01/12/2026); the
-    // user's roadmap week used to be sent and could come back empty.
-    filterData.currentWeek = currentWeek;
+    if (currentWeek != null) {
+      filterData.currentWeek = currentWeek;
+    } else {
+      if (showCurrentWeek && myPlanCubit.isHasRoadmapUser) {
+        filterData.currentWeek = myPlanCubit.currentStudyWeek!;
+        if (filterData.currentWeek == -1) filterData.currentWeek = 0;
+      } else {
+        filterData.currentWeek = 0;
+      }
+    }
 
     // Week states only feed the week selector, which is hidden for now
     // (_weekScrollController isn't attached). Skipping the call saves a
@@ -227,9 +232,7 @@ class LessonTabCubit extends Cubit<LessonTabState> {
 
     if (currentWeek != null) {
       Timer(const Duration(milliseconds: 100), () {
-        // The argument, not filterData.currentWeek: that is null for a user
-        // without a roadmap and this method doesn't set it.
-        emit(LessonTabWeekChanged(currentWeek));
+        emit(LessonTabWeekChanged(filterData.currentWeek!));
       });
     } else {
       if (showCurrentWeek && filterData.currentWeek != null) {

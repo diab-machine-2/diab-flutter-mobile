@@ -78,14 +78,15 @@ void main() {
 
   tearDown(() => cubit.close());
 
-  test('library always asks for no week (all lessons)', () async {
+  test('a user without a roadmap asks for week 0 (same as master)',
+      () async {
     final init = cubit.getInitData();
     await pumpEventQueue();
     expect(repo.lessonRequests, hasLength(1));
-    // BE: week null + type → every active lesson of the type. The roadmap
-    // week used to be sent (0 without a roadmap) and could come back empty.
-    expect(repo.lessonRequests.single.week, isNull);
-    expect(repo.lessonRequests.single.toJson()['week'], isNull);
+    // No package/roadmap → week 0; a roadmap user sends the roadmap's
+    // current week. BE returns the full library either way (02/12/2026).
+    expect(repo.lessonRequests.single.week, 0);
+    expect(repo.lessonRequests.single.toJson()['week'], 0);
     expect(repo.lessonRequests.single.type, 1);
     repo.lessons.single.complete(_lessons(2));
     await init;
