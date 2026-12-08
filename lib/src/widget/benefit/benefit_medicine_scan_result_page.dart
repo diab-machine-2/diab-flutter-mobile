@@ -217,7 +217,7 @@ class _BenefitMedicineScanResultPageState
                   ),
                     const SizedBox(height: 12),
                     Text(
-                      '${R.string.quantity.tr()}: ${medicine.amount?.toStringAsFixed(0) ?? ''} ${medicine.unit ?? ''}'.trim(),
+                      '${R.string.quantity_label.tr()} ${medicine.amount?.toStringAsFixed(0) ?? ''} ${medicine.unit ?? ''}'.trim(),
                       style: TextStyle(
                         color: isSelected
                             ? const Color(0xFF008479)
