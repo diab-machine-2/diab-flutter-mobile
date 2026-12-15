@@ -1950,4 +1950,7 @@ class Strings {
   String get video_load_error => 'video_load_error';
   String get lesson_list_load_failed => 'lesson_list_load_failed';
   String get lesson_list_pull_to_reload => 'lesson_list_pull_to_reload';
+  String get youtube_embed_blocked => 'youtube_embed_blocked';
+  String get youtube_video_unavailable => 'youtube_video_unavailable';
+  String get watch_on_youtube => 'watch_on_youtube';
 }

@@ -19,7 +19,7 @@ import 'package:medical/src/widget/my_plan_screens/activity_tab/activity_tab/mod
 import 'lesson_detail_state.dart';
 import 'models/audio_manager.dart';
 import 'models/section_status_data.dart';
-import 'models/video_manager.dart';
+import 'models/lesson_video_handle.dart';
 
 class LessonDetailCubit extends Cubit<LessonDetailState> {
   LessonDetailCubit(this.repository) : super(const LessonDetailInitial());
@@ -34,7 +34,7 @@ class LessonDetailCubit extends Cubit<LessonDetailState> {
   LessonSectionListResponseDataLessonReviews? review;
   bool? isEnabledRating;
   int currentSection = 0;
-  VideoManager? videoManager;
+  LessonVideoHandle? videoManager;
   AudioManager? audioManager;
   SectionStatusData? sectionStatus;
   String? featureImage;
@@ -219,7 +219,7 @@ class LessonDetailCubit extends Cubit<LessonDetailState> {
     }
   }
 
-  void setVideoManager(VideoManager manager) {
+  void setVideoManager(LessonVideoHandle manager) {
     videoManager = manager;
   }
 
