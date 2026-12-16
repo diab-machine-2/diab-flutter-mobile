@@ -128,8 +128,7 @@ void main() {
 
     test('listener receives the video duration', () {
       Duration? got;
-      final m = YoutubeVideoManager(
-          callbackEventListener: (_, d) => got = d);
+      final m = YoutubeVideoManager(callbackEventListener: (_, d) => got = d);
       m.onStateChange(_playing, position: _s(0), duration: _s(321));
       m.onStateChange(_paused, position: _s(10), duration: _s(321));
       expect(got, _s(321));
@@ -190,6 +189,11 @@ void main() {
       expect(YoutubeIframePlayer.isEmbedBlocked(5), isFalse);
       expect(YoutubeIframePlayer.isVideoUnavailable(100), isTrue);
       expect(YoutubeIframePlayer.isVideoUnavailable(150), isFalse);
+    });
+
+    test('poster uses the always-available hqdefault thumbnail', () {
+      expect(YoutubeIframePlayer.thumbnailUrl('bq1mcfOgU70'),
+          'https://i.ytimg.com/vi/bq1mcfOgU70/hqdefault.jpg');
     });
   });
 }

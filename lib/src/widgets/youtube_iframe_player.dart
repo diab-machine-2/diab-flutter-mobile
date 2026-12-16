@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
@@ -87,6 +88,11 @@ class YoutubeIframePlayer extends StatefulWidget {
   /// The video is removed / private / not found.
   static bool isVideoUnavailable(int code) => code == 100;
 
+  /// YouTube's public thumbnail for [videoId]. `hqdefault` (480x360) exists
+  /// for every video, unlike `maxresdefault`.
+  static String thumbnailUrl(String videoId) =>
+      'https://i.ytimg.com/vi/$videoId/hqdefault.jpg';
+
   @override
   State<YoutubeIframePlayer> createState() => _YoutubeIframePlayerState();
 }
@@ -97,6 +103,16 @@ class _YoutubeIframePlayerState extends State<YoutubeIframePlayer>
   Timer? _loadTimer;
   bool _ready = false;
   bool _errored = false;
+
+  /// Covers the WebView with the video thumbnail until the player is ready,
+  /// so the user doesn't stare at a black box while the IFrame API loads.
+  bool _showPoster = true;
+  Timer? _posterTimer;
+
+  /// Fade-out of the poster; short delay after `onReady` lets the embedded
+  /// player paint its own thumbnail first, so there is no black flash.
+  static const Duration _posterHideDelay = Duration(milliseconds: 200);
+  static const Duration _posterFade = Duration(milliseconds: 250);
   bool _isFullscreen = false;
   late final String? _videoId = YoutubeIframePlayer.parseVideoId(widget.url);
 
@@ -119,6 +135,7 @@ class _YoutubeIframePlayerState extends State<YoutubeIframePlayer>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _loadTimer?.cancel();
+    _posterTimer?.cancel();
     // Best effort: stop the sound right away even if the WebView is torn
     // down a frame later.
     _run('player && player.pauseVideo && player.pauseVideo();');
@@ -177,6 +194,10 @@ class _YoutubeIframePlayerState extends State<YoutubeIframePlayer>
         final data = _args(args);
         _ready = true;
         _loadTimer?.cancel();
+        _posterTimer?.cancel();
+        _posterTimer = Timer(_posterHideDelay, () {
+          if (mounted) setState(() => _showPoster = false);
+        });
         widget.onReady?.call(_seconds(data['d']));
       },
     );
@@ -306,54 +327,101 @@ class _YoutubeIframePlayerState extends State<YoutubeIframePlayer>
   Widget build(BuildContext context) {
     final videoId = _videoId;
     if (videoId == null) return const ColoredBox(color: Colors.black);
-    return ColoredBox(
-      color: Colors.black,
-      child: InAppWebView(
-        initialData: InAppWebViewInitialData(
-          data: _html(videoId),
-          baseUrl: WebUri('${YoutubeIframePlayer.pageOrigin}/'),
-          historyUrl: WebUri('${YoutubeIframePlayer.pageOrigin}/'),
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        ColoredBox(color: Colors.black, child: _buildWebView(videoId)),
+        // Blocks taps on the not-yet-ready player while visible.
+        IgnorePointer(
+          ignoring: !_showPoster,
+          child: AnimatedOpacity(
+            opacity: _showPoster ? 1 : 0,
+            duration: _posterFade,
+            child: _buildPoster(videoId),
+          ),
         ),
-        initialSettings: InAppWebViewSettings(
-          javaScriptEnabled: true,
-          domStorageEnabled: true,
-          mediaPlaybackRequiresUserGesture: false,
-          allowsInlineMediaPlayback: true,
-          allowsPictureInPictureMediaPlayback: false,
-          useHybridComposition: true,
-          useShouldOverrideUrlLoading: true,
-          supportZoom: false,
-          disableContextMenu: true,
-          transparentBackground: true,
-          iframeAllowFullscreen: true,
-          supportMultipleWindows: false,
+      ],
+    );
+  }
+
+  Widget _buildPoster(String videoId) {
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        CachedNetworkImage(
+          imageUrl: YoutubeIframePlayer.thumbnailUrl(videoId),
+          fit: BoxFit.cover,
+          fadeInDuration: const Duration(milliseconds: 150),
+          placeholder: (_, __) => const ColoredBox(color: Colors.black),
+          errorWidget: (_, __, ___) => const ColoredBox(color: Colors.black),
         ),
-        onWebViewCreated: (controller) {
-          _controller = controller;
-          _registerHandlers(controller);
-        },
-        shouldOverrideUrlLoading: (controller, action) async {
-          // The player iframe itself loads from youtube.com; only top-level
-          // navigations away from the player page (YouTube logo, title,
-          // "watch on YouTube") leave the app.
-          if (!action.isForMainFrame || _isPlayerPage(action.request.url)) {
-            return NavigationActionPolicy.ALLOW;
-          }
-          final target = action.request.url;
-          if (target != null) {
-            launchUrl(Uri.parse(target.toString()),
-                mode: LaunchMode.externalApplication);
-          }
-          return NavigationActionPolicy.CANCEL;
-        },
-        onReceivedError: (controller, request, error) {
-          if (request.isForMainFrame == true) {
-            _reportError(YoutubeIframePlayer.errorLoadFailed);
-          }
-        },
-        onEnterFullscreen: (_) => _enterFullscreen(),
-        onExitFullscreen: (_) => _restorePortrait(),
+        const ColoredBox(color: Colors.black26),
+        // Dark disc keeps the spinner visible on light thumbnails too.
+        Center(
+          child: Container(
+            width: 52,
+            height: 52,
+            padding: const EdgeInsets.all(12),
+            decoration: const BoxDecoration(
+              color: Colors.black54,
+              shape: BoxShape.circle,
+            ),
+            child: const CircularProgressIndicator(
+              strokeWidth: 3,
+              color: Colors.white,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildWebView(String videoId) {
+    return InAppWebView(
+      initialData: InAppWebViewInitialData(
+        data: _html(videoId),
+        baseUrl: WebUri('${YoutubeIframePlayer.pageOrigin}/'),
+        historyUrl: WebUri('${YoutubeIframePlayer.pageOrigin}/'),
       ),
+      initialSettings: InAppWebViewSettings(
+        javaScriptEnabled: true,
+        domStorageEnabled: true,
+        mediaPlaybackRequiresUserGesture: false,
+        allowsInlineMediaPlayback: true,
+        allowsPictureInPictureMediaPlayback: false,
+        useHybridComposition: true,
+        useShouldOverrideUrlLoading: true,
+        supportZoom: false,
+        disableContextMenu: true,
+        transparentBackground: true,
+        iframeAllowFullscreen: true,
+        supportMultipleWindows: false,
+      ),
+      onWebViewCreated: (controller) {
+        _controller = controller;
+        _registerHandlers(controller);
+      },
+      shouldOverrideUrlLoading: (controller, action) async {
+        // The player iframe itself loads from youtube.com; only top-level
+        // navigations away from the player page (YouTube logo, title,
+        // "watch on YouTube") leave the app.
+        if (!action.isForMainFrame || _isPlayerPage(action.request.url)) {
+          return NavigationActionPolicy.ALLOW;
+        }
+        final target = action.request.url;
+        if (target != null) {
+          launchUrl(Uri.parse(target.toString()),
+              mode: LaunchMode.externalApplication);
+        }
+        return NavigationActionPolicy.CANCEL;
+      },
+      onReceivedError: (controller, request, error) {
+        if (request.isForMainFrame == true) {
+          _reportError(YoutubeIframePlayer.errorLoadFailed);
+        }
+      },
+      onEnterFullscreen: (_) => _enterFullscreen(),
+      onExitFullscreen: (_) => _restorePortrait(),
     );
   }
 }
