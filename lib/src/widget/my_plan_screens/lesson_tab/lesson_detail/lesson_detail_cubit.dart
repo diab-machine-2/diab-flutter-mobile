@@ -210,6 +210,10 @@ class LessonDetailCubit extends Cubit<LessonDetailState> {
   }
 
   Future<void> checkSectionComplete() async {
+    // No section loaded (e.g. ListLessonSection failed / timed out): an empty
+    // SectionStatusData looks "completed", which would post a completion with
+    // a null section id.
+    if (currentSectionDetail == null) return;
     if (!isQuizLesson &&
         sectionStatus?.isSectionCompleted == true &&
         currentSectionDetail?.isComplete != true &&
