@@ -388,7 +388,8 @@ class _ActionFilterState extends State<ActionFilter> {
   void loadFilter() async {
     List<String> filters = await AppSettings.getHomeFilters();
     name = filters[ScreenList.WEIGHT.index];
-    selectedIndex = valueOfSelectedFilter[name]!;
+    selectedIndex =
+        periodIndexOf(name, fallback: defaultPeriodIndex(ScreenList.WEIGHT));
     setState(() {});
   }
 
