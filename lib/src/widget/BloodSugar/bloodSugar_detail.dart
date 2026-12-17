@@ -192,13 +192,18 @@ class BloodSugarDetailControllerState
                     isLoading = false;
 
                     Future.delayed(const Duration(milliseconds: 500), () {
+                      // The screen may have been popped during the delay.
+                      if (!mounted) return;
                       final model = state.inputGlucoseModel;
                       for (int i = 0; i < model.length; i++) {
                         if (model[i].id == glucoseID) {
                           BloodSugarDetailTabbarController.of(context)
                               ?.glucoseID = null;
-                          itemScrollController.jumpTo(index: i);
+                          if (itemScrollController.isAttached) {
+                            itemScrollController.jumpTo(index: i);
+                          }
                           Future.delayed(const Duration(seconds: 3), () {
+                            if (!mounted) return;
                             setState(() {
                               glucoseID = null;
                             });

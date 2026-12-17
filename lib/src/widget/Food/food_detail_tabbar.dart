@@ -5,16 +5,13 @@ import 'package:flutter_observer/Observer.dart';
 import 'package:medical/res/R.dart';
 import 'package:medical/src/app_setting/firebase_tracking/kpi_nutrition_tracking.dart';
 import 'package:medical/src/modal/HbA1C/short_gui.dart';
-import 'package:medical/src/repo/HbA1C/HbA1C_client.dart';
 import 'package:medical/src/utils/navigator_name.dart';
 import 'package:medical/src/widget/Food/nutrition_guide_page.dart';
 import 'package:medical/src/widget/Food/food_detail.dart';
 import 'package:medical/src/widget/Food/overview.dart';
 import 'package:medical/src/widget/HbA1C/widget/description/description.dart';
-import 'package:medical/src/widget/components/custom_action_descriptipn.dart';
 import 'package:medical/src/widget/home/fliter_enum.dart';
 import 'package:medical/src/widget/tabbar/fillter_bloodSugar_panel.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../app_setting/app_setting.dart';
 import '../BloodPressure/widget/horizontal_selector.dart';
@@ -45,8 +42,6 @@ class FoodDetailTabbarController extends StatefulWidget {
 class _FoodDetailTabbarControllerState extends State<FoodDetailTabbarController>
     with SingleTickerProviderStateMixin, Observer {
   TabController? _tabController;
-  GlobalKey<CustomTabbarImageState> customTabbarKey = GlobalKey();
-  GlobalKey<CustomActionDescriptionState> customActionDesKey = GlobalKey();
 
   GlobalKey<FoodOverviewControllerState> overviewKey = GlobalKey();
   GlobalKey<FoodDetailControllerState> detailKey = GlobalKey();
@@ -55,8 +50,6 @@ class _FoodDetailTabbarControllerState extends State<FoodDetailTabbarController>
   var userInfo = AppSettings.userInfo;
 
   int periodFilterType = 1;
-
-  ShortGuiModel? des;
 
   @override
   void initState() {
@@ -68,8 +61,6 @@ class _FoodDetailTabbarControllerState extends State<FoodDetailTabbarController>
       initialIndex: initialIndex,
     );
     Observable.instance.addObserver(this);
-    checkShowDes();
-    loadDescription();
     _tabController!.addListener(() {
       if (_tabController!.indexIsChanging) {
         if (_tabController!.index == 1) {
@@ -129,22 +120,6 @@ class _FoodDetailTabbarControllerState extends State<FoodDetailTabbarController>
         ),
       );
     }
-  }
-
-  checkShowDes() async {
-    final Future<SharedPreferences> _prefs = SharedPreferences.getInstance();
-    final SharedPreferences prefs = await _prefs;
-    final showDes = prefs.getBool('show_des_food');
-    prefs.setBool('show_des_food', false);
-    if (showDes == null || showDes) {
-      customActionDesKey.currentState!.showDes();
-      customTabbarKey.currentState!.showDescription();
-    }
-  }
-
-  loadDescription() async {
-    des = await HbA1CClient().fetchShortGuide(4);
-    setState(() {});
   }
 
   @override
@@ -339,7 +314,8 @@ class _ActionFilterState extends State<ActionFilter> {
   void loadFilter() async {
     List<String> filters = await AppSettings.getHomeFilters();
     name = filters[ScreenList.FOOD.index];
-    selectedIndex = valueOfSelectedFilter[name]!;
+    selectedIndex =
+        periodIndexOf(name, fallback: defaultPeriodIndex(ScreenList.FOOD));
     setState(() {});
   }
 

@@ -7,6 +7,7 @@ import 'package:flutter_observer/Observable.dart';
 import 'package:health/health.dart';
 import 'package:medical/src/app_setting/app_setting.dart';
 import 'package:medical/src/app_setting/health_setting.dart';
+import 'package:medical/src/widget/helper/tracking_manager.dart';
 import 'package:medical/src/modal/blood_pressure/blood_pressure.dart';
 import 'package:medical/src/modal/bmi/weight_input_data_model.dart';
 import 'package:medical/src/modal/glucose/Glucose_Input_data_model.dart';
@@ -251,7 +252,9 @@ class HealthAppBloc extends Bloc<HealthAppEvent, HealthAppState> {
     result = await syncStepByDateV2(dateFrom, dateTo);
     responseSyncData['syncStepRemain'] = result;
     isStepRemain = false;
-    AppSettings.clearStepStatus();
+    // Keep the saved position when the upload failed, so the next sync
+    // retries the same range instead of skipping it.
+    if (result) AppSettings.clearStepStatus();
   }
 
   syncStepByDateV2(DateTime dateFrom, DateTime dateTo,
@@ -397,9 +400,15 @@ class HealthAppBloc extends Bloc<HealthAppEvent, HealthAppState> {
                       .toInt(),
             );
           }
-          if (stepCollected.length > 0)
-            stepRepository.syncStepData(stepCollected);
-        } catch (e) {
+          // Wait for the upload: callers (syncStepRemain) clear the saved
+          // sync position only when this returns true, so reporting success
+          // before the server accepted the data lost those steps for good.
+          if (stepCollected.length > 0 &&
+              !await stepRepository.syncStepData(stepCollected)) {
+            return false;
+          }
+        } catch (e, s) {
+          TrackingManager.recordError(e, s);
           return false;
         }
       }
@@ -524,7 +533,14 @@ class HealthAppBloc extends Bloc<HealthAppEvent, HealthAppState> {
       });
 
       if (stepCollected.isNotEmpty) {
-        stepRepository.syncStepData(stepCollected);
+        // Not awaited (as before); a failed upload is recorded instead of
+        // escaping as an uncaught error.
+        stepRepository
+            .syncStepData(stepCollected)
+            .catchError((Object e, StackTrace s) {
+          TrackingManager.recordError(e, s);
+          return false;
+        });
       }
     }
     responseSyncData['syncSTEP'] = result;
