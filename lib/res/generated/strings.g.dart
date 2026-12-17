@@ -1953,4 +1953,6 @@ class Strings {
   String get youtube_embed_blocked => 'youtube_embed_blocked';
   String get youtube_video_unavailable => 'youtube_video_unavailable';
   String get watch_on_youtube => 'watch_on_youtube';
+  String get conversation_load_error => 'conversation_load_error';
+  String get support_contact_unavailable => 'support_contact_unavailable';
 }

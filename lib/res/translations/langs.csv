@@ -1859,3 +1859,5 @@ lesson_list_pull_to_reload,Vuốt xuống để tải lại nhé!,Pull down to r
 youtube_embed_blocked,Video này không cho phép phát trong ứng dụng. Bạn có thể xem trên YouTube.,This video can't be played in the app. You can watch it on YouTube.,
 youtube_video_unavailable,Video này hiện không còn khả dụng.,This video is no longer available.,
 watch_on_youtube,Xem trên YouTube,Watch on YouTube,
+conversation_load_error,Không tải được cuộc trò chuyện. Vui lòng kiểm tra kết nối và thử lại.,Could not load the conversation. Please check your connection and try again.,
+support_contact_unavailable,Không mở được ứng dụng liên hệ. Vui lòng gọi {} để được hỗ trợ.,Could not open the contact app. Please call {} for support.,
