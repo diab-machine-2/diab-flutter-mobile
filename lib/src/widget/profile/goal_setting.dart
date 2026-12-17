@@ -12,6 +12,7 @@ import 'package:medical/src/model/repository/app_repository.dart';
 import 'package:medical/src/model/response/smart_goal_list_reponse.dart';
 import 'package:medical/src/repo/home/home_client.dart';
 import 'package:medical/src/repo/user/user_client.dart';
+import 'package:medical/src/utils/api_error.dart';
 import 'package:medical/src/utils/navigation_util.dart';
 import 'package:medical/src/widget/base/custom_appbar.dart';
 import 'package:medical/src/widget/components/horizontal_picker/horizontal_numberpicker_wrapper.dart';
@@ -59,7 +60,18 @@ class _GoalSettingControllerState extends State<GoalSettingController> {
 
   loadData() async {
     BotToast.showLoading();
-    model = await UserClient().fetchGoalInfo();
+    try {
+      model = await UserClient().fetchGoalInfo();
+    } catch (e, s) {
+      TrackingManager.recordError(e, s);
+      BotToast.closeAllLoading();
+      if (mounted) Message.showToastMessage(context, apiErrorMessage(e));
+      return;
+    }
+    if (!mounted) {
+      BotToast.closeAllLoading();
+      return;
+    }
     if (model!.dailyTargetBurnedCalorie != 0) {
       total += 1;
       dailyTargetBurnedCalorie.text =

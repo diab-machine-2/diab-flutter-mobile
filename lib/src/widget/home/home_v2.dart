@@ -12,7 +12,9 @@ import 'package:medical/src/bloc/home/home_bloc.dart';
 import 'package:medical/src/bloc/nipro/nipro_bloc.dart';
 import 'package:medical/src/modal/home/home_model.dart';
 import 'package:medical/src/modal/home/package_account_home_model.dart';
+import 'package:medical/src/modal/medicine/medicine_schedule_model.dart';
 import 'package:medical/src/modal/medicine/prescription_schedule_model.dart';
+import 'package:medical/src/modal/user/goal_info.dart';
 import 'package:medical/src/model/repository/app_repository.dart';
 import 'package:medical/src/model/response/smart_goal_list_reponse.dart';
 import 'package:medical/src/repo/user/user_client.dart';
@@ -315,7 +317,14 @@ class _HomeControllerState extends State<HomeController>
   }
 
   Future<void> initTarget() async {
-    var model = await UserClient().fetchGoalInfo();
+    final GoalInfoModel? model;
+    try {
+      model = await UserClient().fetchGoalInfo();
+    } catch (e, s) {
+      // Keep the targets already in AppSettings; the next Home load retries.
+      TrackingManager.recordError(e, s);
+      return;
+    }
     if (model == null) return;
     AppSettings.targetDuration = model.dailyTargetDuration ?? 0.0;
     AppSettings.targetBurnedCalorie = model.dailyTargetBurnedCalorie ?? 0.0;
@@ -345,8 +354,16 @@ class _HomeControllerState extends State<HomeController>
     final currentDateTime = DateTime.now();
     final today = DateTime(
         currentDateTime.year, currentDateTime.month, currentDateTime.day, 7);
-    final medicineSchedule = await medicineClient.fetchMedicineScheduleByDate(
-        timestamp: (today.millisecondsSinceEpoch / 1000).round());
+    final MedicineScheduleModel medicineSchedule;
+    try {
+      medicineSchedule = await medicineClient.fetchMedicineScheduleByDate(
+          timestamp: (today.millisecondsSinceEpoch / 1000).round());
+    } catch (e, s) {
+      // Not marked as shown, so the next Home load can try again.
+      TrackingManager.recordError(e, s);
+      return;
+    }
+    if (!mounted) return;
     final medicineScheduleAlert = filterDailyMedicines(medicineSchedule.daily);
     final sessions =
         PrescriptionsBySessionModel.fromDailyList(medicineScheduleAlert);
@@ -698,7 +715,14 @@ class _HomeControllerState extends State<HomeController>
     page = 1;
     _homeBloc.add(FetchHome());
     _fetchExamResults();
-    user = await UserClient().fetchUser(skipNotifiUI: true);
+    try {
+      user = await UserClient().fetchUser(skipNotifiUI: true);
+    } catch (e, s) {
+      // Keep the current user. Returning normally lets the refresh
+      // indicator finish; HomeBloc shows its own error for the home data.
+      TrackingManager.recordError(e, s);
+      return true;
+    }
     AppSettings.isReloadCurrentUserInfo = true;
 
     _isDisplayedWelcome = false;

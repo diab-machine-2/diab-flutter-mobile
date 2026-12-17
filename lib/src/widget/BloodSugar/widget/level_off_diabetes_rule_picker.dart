@@ -8,6 +8,9 @@ import 'package:medical/src/app_setting/app_setting.dart';
 import 'package:medical/src/modal/user/category_item_user_model.dart';
 import 'package:medical/src/modal/user/user_model.dart';
 import 'package:medical/src/repo/user/user_client.dart';
+import 'package:medical/src/utils/api_error.dart';
+import 'package:medical/src/widget/helper/show_message.dart';
+import 'package:medical/src/widget/helper/tracking_manager.dart';
 import 'package:medical/src/widgets/block_bottom_sheet.dart';
 import 'package:medical/src/widgets/button_widget.dart';
 import 'package:medical/src/widgets/custom_checkbox_widget.dart';
@@ -155,16 +158,30 @@ class _LevelOffDiabetesRulePickerState
   Future<void> _updateData() async {
     BotToast.showLoading();
     final UserModel userInfo = AppSettings.userInfo!;
-    await UserClient().updateCategoryUser(
-      AppSettings.userInfo!.id,
-      userInfo,
-      [diabeteSelected],
-      CategoryType.LEVEL_OF_DIABETES_TYPE,
-      false,
-      isUpdateDiabetes: true,
-    );
-    await UserClient().fetchUser();
+    try {
+      await UserClient().updateCategoryUser(
+        AppSettings.userInfo!.id,
+        userInfo,
+        [diabeteSelected],
+        CategoryType.LEVEL_OF_DIABETES_TYPE,
+        false,
+        isUpdateDiabetes: true,
+      );
+    } catch (e, s) {
+      // Not saved: stay on the picker so the user can try again.
+      TrackingManager.recordError(e, s);
+      BotToast.closeAllLoading();
+      if (mounted) Message.showToastMessage(context, apiErrorMessage(e));
+      return;
+    }
+    try {
+      await UserClient().fetchUser();
+    } catch (e, s) {
+      // The update itself succeeded; a stale local user is refreshed later.
+      TrackingManager.recordError(e, s);
+    }
     BotToast.closeAllLoading();
+    if (!mounted) return;
     widget.onSuccess();
     Navigator.pop(context);
   }
