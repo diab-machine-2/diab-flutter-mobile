@@ -33,7 +33,14 @@ String randomString() {
 }
 
 class ConversationChatbotAi extends StatefulWidget {
-  const ConversationChatbotAi({Key? key}) : super(key: key);
+  const ConversationChatbotAi({Key? key, this.repository, this.initSupabase})
+      : super(key: key);
+
+  /// Defaults to [AppRepository]; tests pass a fake.
+  final AppRepository? repository;
+
+  /// Defaults to [Supabase.initialize]; tests skip the real client.
+  final Future<void> Function(SupabaseConfigResponse config)? initSupabase;
 
   @override
   _ConversationChatbotAiState createState() => _ConversationChatbotAiState();
@@ -41,6 +48,7 @@ class ConversationChatbotAi extends StatefulWidget {
 
 class _ConversationChatbotAiState extends State<ConversationChatbotAi>
     with WidgetsBindingObserver {
+  late final AppRepository _repo = widget.repository ?? AppRepository();
   final GlobalKey<ChatState> _chatKey = GlobalKey();
   late List<types.Message> _messages = [];
   types.User _author = types.User(
@@ -64,6 +72,7 @@ class _ConversationChatbotAiState extends State<ConversationChatbotAi>
   );
   List<types.User> _typingUsers = [];
   bool _isLoading = true;
+  bool _hasLoadError = false;
   bool _isKeyboardVisible = false;
   final TextEditingController _messageController = TextEditingController();
   StreamSubscription<List<Map<String, dynamic>>>? _messageSubscription;
@@ -90,23 +99,43 @@ class _ConversationChatbotAiState extends State<ConversationChatbotAi>
     super.dispose();
   }
 
-  Future subpabaseInit() async {
+  // Every step below re-checks `mounted` after its await and stops if the
+  // user already left: a later setState would throw, and a late
+  // _subscribeToMessages() would open a Supabase stream nobody cancels.
+  Future<void> subpabaseInit() async {
     setState(() {
       _isLoading = true;
+      _hasLoadError = false;
     });
     final ApiResult<SupabaseConfigResponse> apiResult =
-        await AppRepository().getSupabaseConfig();
-    apiResult.when(
-        success: ((data) async => {
-              await Supabase.initialize(
-                url: data.supabaseUrl,
-                anonKey: data.supabaseKey,
-              ).onError((error, stackTrace) {
-                return Supabase.instance;
-              }),
-              await conversationInit(),
-            }),
-        failure: ((error) => {Console.log('Error: $error')}));
+        await _repo.getSupabaseConfig();
+    if (!mounted) return;
+    if (apiResult is! Success<SupabaseConfigResponse>) {
+      Console.log('Error: $apiResult');
+      _showLoadError();
+      return;
+    }
+    await (widget.initSupabase ?? _initSupabase)(apiResult.data);
+    if (!mounted) return;
+    await conversationInit();
+  }
+
+  /// Stops the spinner and shows the retry state instead of an endless load.
+  void _showLoadError() {
+    if (!mounted) return;
+    setState(() {
+      _isLoading = false;
+      _hasLoadError = true;
+    });
+  }
+
+  static Future<void> _initSupabase(SupabaseConfigResponse config) async {
+    await Supabase.initialize(
+      url: config.supabaseUrl,
+      anonKey: config.supabaseKey,
+    ).onError((error, stackTrace) {
+      return Supabase.instance;
+    });
   }
 
   @override
@@ -141,6 +170,7 @@ class _ConversationChatbotAiState extends State<ConversationChatbotAi>
         .order('created_at', ascending: false)
         .listen(
           (data) {
+            if (!mounted) return;
             final messages = data
                 .map((msg) => itypes.Message.fromMap(msg).uiMessage!)
                 .toList();
@@ -152,6 +182,7 @@ class _ConversationChatbotAiState extends State<ConversationChatbotAi>
           },
           onError: (error) {
             debugPrint('Error in message subscription: $error');
+            if (!mounted) return;
             setState(() {
               _isLoading = false;
             });
@@ -162,54 +193,45 @@ class _ConversationChatbotAiState extends State<ConversationChatbotAi>
         );
   }
 
-  Future conversationInit() async {
-    // select first conversation with the status 'active'
-    // if comes empty, create a new conversation
-    // update conversationId state with the id of the conversation
-    final apiGetResult = await AppRepository().getMyConversation();
-    apiGetResult.whenOrNull(
-        success: ((data) async => {
-              if (data.data!.isNotEmpty)
-                {
-                  setState(() {
-                    _conversation =
-                        itypes.Conversation.fromMap(data.data!.first.toJson())
-                            .uiRoom!;
-                  }),
-                  _subscribeToMessages()
-                }
-              else
-                createConversation()
-            }),
-        failure: (error) => {
-              Console.log('Error: $apiGetResult'),
-              setState(() {
-                _isLoading = false;
-              })
-            });
+  /// Selects the first active conversation; when there is none, creates one
+  /// and loads again. [createIfEmpty] is false on that second load, so a
+  /// server that keeps returning an empty list shows the error state instead
+  /// of creating conversations in a loop.
+  Future<void> conversationInit({bool createIfEmpty = true}) async {
+    final apiGetResult = await _repo.getMyConversation();
+    if (!mounted) return;
+    if (apiGetResult is! Success<ConversationListResponse>) {
+      // A failed request is not "no conversation": never create one here.
+      Console.log('Error: $apiGetResult');
+      _showLoadError();
+      return;
+    }
+    final conversations = apiGetResult.data.data ?? [];
+    if (conversations.isNotEmpty) {
+      setState(() {
+        _conversation =
+            itypes.Conversation.fromMap(conversations.first.toJson()).uiRoom!;
+      });
+      _subscribeToMessages();
+    } else if (createIfEmpty) {
+      await createConversation();
+    } else {
+      _showLoadError();
+    }
   }
 
-  Future createConversation() async {
+  Future<void> createConversation() async {
     var newConversation = CreateConversationRequest(
         title: R.string.conversation_chatbot_ai_title.tr(),
         descrtiption: R.string.conversation_mockup_description.tr());
-    final apiResult = await AppRepository().createConversation(newConversation);
-    apiResult.whenOrNull(
-        success: ((data) {
-          // setState(() {
-          //   _conversation = Conversation.fromMap({
-          //     'id': data.data,
-          //     'title': newConversation.title,
-          //     'description': newConversation.descrtiption,
-          //     'status': 'active',
-          //     'created_at': DateTime.now().toIso8601String(),
-          //   }).uiRoom!;
-          //   _isLoading = false;
-          // });
-          // _subscribeToMessages();
-          return conversationInit();
-        }),
-        failure: ((error) => {Console.log('Error: $error')}));
+    final apiResult = await _repo.createConversation(newConversation);
+    if (!mounted) return;
+    if (apiResult is! Success<CreateConversationResponse>) {
+      Console.log('Error: $apiResult');
+      _showLoadError();
+      return;
+    }
+    await conversationInit(createIfEmpty: false);
   }
   // Future createWellcomeMessage() async {
   //   final wcMessage = await Supabase.instance.client
@@ -305,6 +327,26 @@ class _ConversationChatbotAiState extends State<ConversationChatbotAi>
     );
   }
 
+  Widget _buildLoadError() {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(R.string.conversation_load_error.tr(),
+                textAlign: TextAlign.center),
+            const SizedBox(height: 16),
+            ElevatedButton(
+              onPressed: subpabaseInit,
+              child: Text(R.string.retry.tr()),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _buildContainer() {
     return Container(
       height: double.infinity,
@@ -328,7 +370,9 @@ class _ConversationChatbotAiState extends State<ConversationChatbotAi>
                     color: R.color.mainColor,
                     size: 50.0,
                   ))
-                : Chat(
+                : _hasLoadError
+                    ? _buildLoadError()
+                    : Chat(
                     key: _chatKey,
                     messages: _messages,
                     onSendPressed: _handleSendPressed,
@@ -742,8 +786,13 @@ class _ConversationChatbotAiState extends State<ConversationChatbotAi>
       //   _messages.insert(0, updatedMessage);
       // });
 
+      // Still asks the bot when the user already left: the question is saved,
+      // so the answer is there when they come back. Only the UI is skipped.
       await _handleBotResponse(dbMessage['id'] as String);
-    } catch (e) {
+    } catch (e, s) {
+      TrackingManager.recordError(e, s);
+      _isSending = false;
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
         content: Text(e.toString()),
         backgroundColor: R.color.deepOrange,
@@ -759,9 +808,10 @@ class _ConversationChatbotAiState extends State<ConversationChatbotAi>
   }
 
   // // This is the method auto response from the chatbot
-  _handleBotResponse(String messageId) async {
+  Future<void> _handleBotResponse(String messageId) async {
     final ApiResult<MessageResponse> apiResult =
-        await AppRepository().sendMessageById(_conversation.id, messageId, Const.CHAT_MODEL);
+        await _repo.sendMessageById(_conversation.id, messageId, Const.CHAT_MODEL);
+    if (!mounted) return;
     apiResult.when(
         success: ((data) => {
               setState(() {
