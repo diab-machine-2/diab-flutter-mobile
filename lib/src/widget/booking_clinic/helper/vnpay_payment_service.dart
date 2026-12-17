@@ -168,7 +168,11 @@ class VNPayService with WidgetsBindingObserver {
     print('[VNPAY] Payment url: $paymentUrl');
 
     final request = VnpayPaymentRequest(
-      phoneNumber: AppSettings.userInfo?.phoneNumber ?? '',
+      // The booking's validated phone: a Zalo account's profile phone is
+      // its Zalo ID.
+      phoneNumber: cubit.createDsmesBookingRequest?.patientPhoneNumber ??
+          AppSettings.userInfo?.phoneNumber ??
+          '',
       accountId: accountId,
       vnpTmnCode: tmnCode,
       vnpAmount: (totalPrice.toDouble() * 100).toStringAsFixed(0),
