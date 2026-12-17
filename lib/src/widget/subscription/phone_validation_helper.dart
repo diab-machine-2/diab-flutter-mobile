@@ -24,6 +24,23 @@ class PhoneValidationHelper {
         (phoneNumber.length == 9 || phoneNumber.length == 10);
   }
 
+  /// Phone to book with: [currentPhone] when valid, otherwise the number
+  /// entered in the update sheet (formatted +84). Null when the sheet is
+  /// closed without a number.
+  ///
+  /// Zalo-registered accounts carry the Zalo ID in `userInfo.phoneNumber`,
+  /// so pass the booking's own phone (which the sheet updates), not the
+  /// profile phone — otherwise the sheet keeps coming back.
+  static Future<String?> ensureValidBookingPhone(
+      BuildContext context, String? currentPhone) async {
+    if (currentPhone != null && isValidPhoneNumber(currentPhone)) {
+      return currentPhone;
+    }
+    final phone = await showBottomSheetUpdatePhone(context);
+    if (phone.isEmpty || !isValidPhoneNumber(phone)) return null;
+    return phone;
+  }
+
   static Future<String> validatePhoneAndShowDialog(BuildContext context) async {
     var phoneNumber = AppSettings.userInfo?.phoneNumber;
 
