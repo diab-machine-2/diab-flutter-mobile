@@ -1,8 +1,10 @@
+import 'package:bot_toast/bot_toast.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/svg.dart';
 import 'package:medical/res/R.dart';
 import 'package:medical/src/utils/const.dart';
+import 'package:medical/src/widget/helper/tracking_manager.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 class HomeSupportFunctions {
@@ -94,23 +96,29 @@ class HomeSupportFunctions {
   }
 }
 
-_launchCaller({String? hotline}) async {
-  final launchUri = Uri(scheme: 'tel', path: hotline ?? Const.HOTLINE_NUMBER);
-  if (await canLaunchUrl(launchUri)) {
-    await launchUrl(launchUri);
-  } else {
-    throw 'Could not make phone call ${hotline ?? Const.HOTLINE_NUMBER}';
+/// Opens [uri]. These run after the support sheet is popped, unawaited, so a
+/// throw here (no phone app on a tablet, Zalo missing) was an uncaught error
+/// and the user saw nothing. Record it and tell the user the hotline instead.
+Future<void> _launchSupport(Uri uri, {String? hotline}) async {
+  try {
+    if (await canLaunchUrl(uri) && await launchUrl(uri)) return;
+    throw StateError('Could not launch $uri');
+  } catch (e, s) {
+    TrackingManager.recordError(e, s);
+    BotToast.showText(
+      text: R.string.support_contact_unavailable
+          .tr(args: [hotline ?? Const.HOTLINE_NUMBER]),
+    );
   }
 }
 
-_launchZaloOA() async {
-  final launchUri = Uri.parse(Const.ZALO_OA_TECHNICAL_SUPPORT_LINK);
-  if (await canLaunchUrl(launchUri)) {
-    await launchUrl(launchUri);
-  } else {
-    throw 'Could not launch Zalo OA technical support link ${Const.ZALO_OA_TECHNICAL_SUPPORT_LINK}';
-  }
-}
+_launchCaller({String? hotline}) => _launchSupport(
+      Uri(scheme: 'tel', path: hotline ?? Const.HOTLINE_NUMBER),
+      hotline: hotline,
+    );
+
+_launchZaloOA() =>
+    _launchSupport(Uri.parse(Const.ZALO_OA_TECHNICAL_SUPPORT_LINK));
 
 class ButtonSupportWidget extends StatelessWidget {
   final double? height;
