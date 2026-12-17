@@ -45,6 +45,11 @@ class LessonDetailCubit extends Cubit<LessonDetailState> {
 
   bool alreadyDoneLesson = true;
 
+  /// The lesson loaded and every section was already complete. Not true for
+  /// a failed load or a quiz-only lesson: both leave sectionList empty, and
+  /// alreadyDoneLesson defaults to true.
+  bool get _completedOnOpen => alreadyDoneLesson && sectionList.isNotEmpty;
+
   LessonSectionItem? get currentSectionDetail =>
       sectionList.isEmpty ? null : sectionList[currentSection];
 
@@ -105,7 +110,12 @@ class LessonDetailCubit extends Cubit<LessonDetailState> {
     }
 
     currentSection = newSection;
-    percentComplete = ((currentSection + 1) / sectionList.length).round() * 100;
+    // A finished lesson stays at 100 while browsing its sections. (The
+    // rounding below is wrong for lessons in progress, but fixing it changes
+    // completePercent sent to the server; that waits for the backend.)
+    percentComplete = _completedOnOpen
+        ? 100
+        : ((currentSection + 1) / sectionList.length).round() * 100;
 
     // Clear the video manager reference - the VideoWidget will create a new one
     // This prevents race conditions where the widget disposes the manager while we're trying to refresh it
@@ -183,6 +193,10 @@ class LessonDetailCubit extends Cubit<LessonDetailState> {
         break;
       }
     }
+    // Every section already done: the loop above never sets a value, and the
+    // default 0 reached the lesson list through onComplete (watching half a
+    // video), which then showed a finished lesson as "not learnt".
+    if (_completedOnOpen) percentComplete = 100;
 
     sectionStatus = SectionStatusData(
       hasVideo: currentSectionDetail?.videoAddressLink?.isNotEmpty == true,

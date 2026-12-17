@@ -138,19 +138,28 @@ class LessonTabCubit extends Cubit<LessonTabState> {
 
     // Optimistic update across all 3 lesson lists so the UI reflects
     // the new status immediately without waiting for API calls.
+    // A lesson already learnt stays learnt: reopening and browsing it can
+    // report a lower percentage, and the server never un-completes it.
+    void apply(LessonSectionListResponseData? lesson) {
+      if (lesson == null || lesson.learningStatus == Const.LESSON_LEARNT) {
+        return;
+      }
+      lesson.percentComplete = percentComplete;
+      lesson.learningStatus = learningStatus;
+    }
+
     final int index = lessonsList?.indexWhere((e) => e?.id == lessonId) ?? -1;
-    if (index >= 0) {
-      lessonsList![index]!.percentComplete = percentComplete;
-      lessonsList![index]!.learningStatus = learningStatus;
+    final mainLesson = index >= 0 ? lessonsList![index] : null;
+    if (mainLesson != null &&
+        mainLesson.learningStatus != Const.LESSON_LEARNT) {
+      mainLesson.percentComplete = percentComplete;
+      mainLesson.learningStatus = learningStatus;
     }
 
     // Update "For You" list.
     if (forYouLessons != null) {
       for (final lesson in forYouLessons!) {
-        if (lesson?.id == lessonId) {
-          lesson?.percentComplete = percentComplete;
-          lesson?.learningStatus = learningStatus;
-        }
+        if (lesson?.id == lessonId) apply(lesson);
       }
     }
 
@@ -160,10 +169,7 @@ class LessonTabCubit extends Cubit<LessonTabState> {
       ..._recommendationByType.values,
     }) {
       for (final lesson in list ?? const <LessonSectionListResponseData?>[]) {
-        if (lesson?.id == lessonId) {
-          lesson?.percentComplete = percentComplete;
-          lesson?.learningStatus = learningStatus;
-        }
+        if (lesson?.id == lessonId) apply(lesson);
       }
     }
 
