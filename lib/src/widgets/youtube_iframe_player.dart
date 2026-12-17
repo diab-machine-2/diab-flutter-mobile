@@ -5,6 +5,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
+import 'package:medical/res/R.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:youtube_explode_dart/youtube_explode_dart.dart' show VideoId;
 
@@ -326,11 +327,11 @@ class _YoutubeIframePlayerState extends State<YoutubeIframePlayer>
   @override
   Widget build(BuildContext context) {
     final videoId = _videoId;
-    if (videoId == null) return const ColoredBox(color: Colors.black);
+    if (videoId == null) return ColoredBox(color: R.color.black);
     return Stack(
       fit: StackFit.expand,
       children: [
-        ColoredBox(color: Colors.black, child: _buildWebView(videoId)),
+        ColoredBox(color: R.color.black, child: _buildWebView(videoId)),
         // Blocks taps on the not-yet-ready player while visible.
         IgnorePointer(
           ignoring: !_showPoster,
@@ -352,23 +353,23 @@ class _YoutubeIframePlayerState extends State<YoutubeIframePlayer>
           imageUrl: YoutubeIframePlayer.thumbnailUrl(videoId),
           fit: BoxFit.cover,
           fadeInDuration: const Duration(milliseconds: 150),
-          placeholder: (_, __) => const ColoredBox(color: Colors.black),
-          errorWidget: (_, __, ___) => const ColoredBox(color: Colors.black),
+          placeholder: (_, __) => ColoredBox(color: R.color.black),
+          errorWidget: (_, __, ___) => ColoredBox(color: R.color.black),
         ),
-        const ColoredBox(color: Colors.black26),
+        ColoredBox(color: R.color.black26),
         // Dark disc keeps the spinner visible on light thumbnails too.
         Center(
           child: Container(
             width: 52,
             height: 52,
             padding: const EdgeInsets.all(12),
-            decoration: const BoxDecoration(
-              color: Colors.black54,
+            decoration: BoxDecoration(
+              color: R.color.black54,
               shape: BoxShape.circle,
             ),
-            child: const CircularProgressIndicator(
+            child: CircularProgressIndicator(
               strokeWidth: 3,
-              color: Colors.white,
+              color: R.color.white,
             ),
           ),
         ),

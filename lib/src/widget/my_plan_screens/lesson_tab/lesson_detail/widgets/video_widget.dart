@@ -210,7 +210,7 @@ class _VideoWidgetState extends State<VideoWidget> with WidgetsBindingObserver {
     return AspectRatio(
       aspectRatio: 16 / 9,
       child: Container(
-        color: Colors.black,
+        color: R.color.black,
         padding: const EdgeInsets.symmetric(horizontal: 16),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
