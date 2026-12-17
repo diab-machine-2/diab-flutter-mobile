@@ -16,6 +16,7 @@ import 'package:medical/src/app_setting/app_setting.dart';
 import 'package:medical/src/app_setting/branchio_link_config.dart';
 import 'package:medical/src/app_setting/deep_link_config.dart';
 import 'package:medical/src/modal/error/error_model.dart';
+import 'package:medical/src/model/preference/app_preference.dart';
 import 'package:medical/src/repo/login/login_client.dart';
 import 'package:medical/src/repo/user/user_client.dart';
 import 'package:medical/src/service/zalo_service.dart';
@@ -50,6 +51,24 @@ class _StepListControllerState extends State<StepListController>
   var currentPage = 0;
   int _retry = 0;
   _LoginZaloProgress _loginZaloProgress = _LoginZaloProgress.none;
+
+  /// A tap starts a Zalo login session; within it the resume handler may
+  /// start one extra attempt when the first looks lost. Whichever attempt
+  /// gets a token first wins, the others are ignored, so two attempts never
+  /// both log in.
+  int _zaloSession = 0;
+  int _zaloAttempt = 0;
+  bool _zaloSessionHandled = false;
+
+  /// Set while the user is away in Zalo, so a login whose result died with
+  /// the process (app killed while in Zalo) can finish on relaunch.
+  static const _zaloPendingKey = 'zalo_login_pending_at';
+  static const _zaloPendingMaxAge = Duration(minutes: 3);
+
+  /// How long after returning from Zalo the token exchange may take before
+  /// the attempt counts as lost. Long enough for a slow network, so a
+  /// working login isn't sent to Zalo a second time.
+  static const _zaloLostAfterResume = Duration(seconds: 3);
 
   String name = '';
 
@@ -99,17 +118,21 @@ class _StepListControllerState extends State<StepListController>
     super.didChangeAppLifecycleState(state);
     switch (state) {
       case AppLifecycleState.resumed:
-        Future.delayed(Duration(milliseconds: 500), () async {
-          if (!mounted) return;
-          if (_loginZaloProgress == _LoginZaloProgress.inprogress) {
-            // _retry start from 0
-            _retry++;
-            if (_retry == 1) {
-              loginZalo();
-            } else {
-              Message.showToastMessage(
-                  context, "zalo_second_failed_message".tr());
-            }
+        if (_loginZaloProgress != _LoginZaloProgress.inprogress) break;
+        final attempt = _zaloAttempt;
+        Future.delayed(_zaloLostAfterResume, () {
+          // Still waiting on the same attempt: its result got lost.
+          if (!mounted ||
+              _loginZaloProgress != _LoginZaloProgress.inprogress ||
+              attempt != _zaloAttempt) {
+            return;
+          }
+          _retry++;
+          if (_retry == 1) {
+            loginZalo(isRetry: true);
+          } else {
+            Message.showToastMessage(
+                context, "zalo_second_failed_message".tr());
           }
         });
         break;
@@ -162,6 +185,7 @@ class _StepListControllerState extends State<StepListController>
       checkReferralCode();
     });
     firebaseSetup();
+    _resumeZaloLoginLostWithProcess();
     if (BranchioLinkConfig.instance.hasPendingLoginDeeplink) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         // This runs after the frame is built
@@ -479,15 +503,59 @@ class _StepListControllerState extends State<StepListController>
     }
   }
 
-  void loginZalo() async {
-    // if (_retry > 3) {
-    //   Message.showToastMessage(context, R.string.error_can_not_connect_to_server.tr());
-    //   return;
-    // }
+  /// The app can be killed while the user is in Zalo (low-memory devices,
+  /// a long first-time consent). The result never reaches the new process
+  /// and the user lands back on this screen as if nothing happened. Zalo has
+  /// already authorised the app by then, so one re-login finishes the job.
+  void _resumeZaloLoginLostWithProcess() {
+    final startedAt = appPreference.getIntData(_zaloPendingKey);
+    if (startedAt == null) return;
+    appPreference.removeData(_zaloPendingKey);
+    final age = DateTime.now()
+        .difference(DateTime.fromMillisecondsSinceEpoch(startedAt));
+    if (age.isNegative || age > _zaloPendingMaxAge) return;
+    TrackingManager.trackEvent('login_zalo_resume_after_relaunch', 'welcome');
+    // After the native splash is gone (removed at 600ms in initState).
+    Future.delayed(const Duration(milliseconds: 800), () {
+      if (mounted) loginZalo(fromRelaunch: true);
+    });
+  }
+
+  /// [isRetry]: a second attempt within the current session (resume
+  /// handler). [fromRelaunch]: resuming a login lost with the process; it
+  /// doesn't mark itself pending, so a device that keeps killing the app
+  /// can't loop.
+  void loginZalo({bool isRetry = false, bool fromRelaunch = false}) async {
+    if (!isRetry) {
+      _zaloSession++;
+      _zaloSessionHandled = false;
+      _retry = 0;
+    }
+    final session = _zaloSession;
+    final attempt = ++_zaloAttempt;
+    // Another attempt of this session already got a token, or a new tap
+    // started a new session.
+    bool isStale() => session != _zaloSession || _zaloSessionHandled;
+
     ZaloLoginResult? account;
     try {
       _loginZaloProgress = _LoginZaloProgress.inprogress;
-      account = await ZaloService().login();
+      if (!fromRelaunch) {
+        await appPreference.setData(
+            _zaloPendingKey, DateTime.now().millisecondsSinceEpoch);
+      }
+      try {
+        account = await ZaloService().login();
+      } catch (_) {
+        // Only the latest attempt reports a failure: an older one failing
+        // while a newer one is running says nothing to the user.
+        if (isStale() || attempt != _zaloAttempt) return;
+        rethrow;
+      } finally {
+        if (attempt == _zaloAttempt) appPreference.removeData(_zaloPendingKey);
+      }
+      if (isStale()) return;
+      _zaloSessionHandled = true;
       await AppSettings.setZaloId(account.id);
       await AppSettings.setZaloExternalToken(account.accessToken);
       _loginZaloProgress = _LoginZaloProgress.gottoken;
@@ -543,11 +611,16 @@ class _StepListControllerState extends State<StepListController>
         _showModalSyncAccount(context, account.id, account.accessToken, 'Zalo',
             account.name, false, account);
       } else if (error is PlatformException && error.code == 'network_error') {
+        _loginZaloProgress = _LoginZaloProgress.none;
+        BotToast.closeAllLoading();
         Message.showToastMessage(
           context,
           R.string.error_can_not_connect_to_server.tr(),
         );
       } else {
+        // Without this a later, unrelated return to the app would still see
+        // "in progress" and reopen Zalo by itself.
+        _loginZaloProgress = _LoginZaloProgress.none;
         BotToast.closeAllLoading();
         Message.showToastMessage(context, error.toString());
       }
