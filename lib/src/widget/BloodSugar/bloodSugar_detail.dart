@@ -217,7 +217,9 @@ class BloodSugarDetailControllerState
                     onRefresh: _refresh,
                     child: model == null
                         ? Center(child: CircularProgressIndicator())
-                        : Container(
+                        : model.isEmpty
+                            ? _buildEmptyState()
+                            : Container(
                             child: ScrollablePositionedList.builder(
                               itemPositionsListener: itemPositionsListener,
                               itemScrollController: itemScrollController,
@@ -244,6 +246,53 @@ class BloodSugarDetailControllerState
         ],
       ),
     );
+  }
+
+  /// Shown when the selected period has no readings, instead of a blank
+  /// page. Scrollable so pull-to-refresh still works.
+  Widget _buildEmptyState() {
+    return LayoutBuilder(
+      builder: (context, constraints) => SingleChildScrollView(
+        physics: AlwaysScrollableScrollPhysics(),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minHeight: constraints.maxHeight),
+          child: Center(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    Icons.water_drop_outlined,
+                    size: 48,
+                    color: R.color.color0xffBFC6C6,
+                  ),
+                  GapH(12),
+                  Text(
+                    R.string.no_data_blood_sugar_trend_chart
+                        .tr(args: [_periodLabel()]),
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w400,
+                      color: R.color.textDark,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Same labels as the trend chart's empty message (7/14/30/90 days).
+  String _periodLabel() {
+    const days = ['7', '14', '30', '90'];
+    final index = periodFilterType - 1;
+    return R.string.filter_day
+        .tr(args: [days[index >= 0 && index < days.length ? index : 0]]);
   }
 
   Widget bloodGlucoseItem({
