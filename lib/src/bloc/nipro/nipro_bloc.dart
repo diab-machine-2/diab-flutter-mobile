@@ -382,7 +382,10 @@ class NiproBloc extends Bloc<NiproEvent, NiproState> {
       BotToast.showLoading();
       // init
       niproBloc.initialize();
-      await Permission.location.request();
+      // Only Android needs location for BLE scanning; iOS CoreBluetooth does not.
+      if (Platform.isAndroid) {
+        await Permission.location.request();
+      }
       await Permission.bluetoothScan.request();
       await Permission.bluetoothConnect.request();
       // listen for event

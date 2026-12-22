@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:bot_toast/bot_toast.dart';
 import 'package:flutter/material.dart';
@@ -53,7 +54,10 @@ class _ConnectionInstructionsControllerState
       }
     });
 
-    await Permission.location.request();
+    // Only Android needs location for BLE scanning; iOS CoreBluetooth does not.
+    if (Platform.isAndroid) {
+      await Permission.location.request();
+    }
     await Permission.bluetoothScan.request();
     await Permission.bluetoothConnect.request();
     bloc.initialize();
