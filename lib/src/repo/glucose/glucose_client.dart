@@ -597,6 +597,13 @@ class GlucoseClient extends FetchClient {
           final bloodSugarData = jsonData['data'];
           return BloodSugarAnalysisResult.fromJson(bloodSugarData);
         }
+        // Không đọc được chỉ số: data = null + code (METER_UNREADABLE |
+        // METER_HI | METER_LO) + message để hiện cho người dùng.
+        final message = jsonData['message'];
+        if (message is String && message.isNotEmpty) {
+          throw Error(
+              code: jsonData['code']?.toString(), message: message, error: null);
+        }
         return null;
       } else {
         throw response.reasonPhrase ?? 'Failed to analyze blood sugar images';
