@@ -5,9 +5,11 @@ import 'package:flutter_observer/Observer.dart';
 import 'package:medical/res/R.dart';
 import 'package:medical/src/app_setting/firebase_tracking/kpi_nutrition_tracking.dart';
 import 'package:medical/src/modal/HbA1C/short_gui.dart';
+import 'package:medical/src/modal/home/last_reading.dart';
 import 'package:medical/src/utils/navigator_name.dart';
 import 'package:medical/src/widget/Food/nutrition_guide_page.dart';
 import 'package:medical/src/widget/Food/food_detail.dart';
+import 'package:medical/src/widget/Food/nutrition_entry.dart';
 import 'package:medical/src/widget/Food/overview.dart';
 import 'package:medical/src/widget/HbA1C/widget/description/description.dart';
 import 'package:medical/src/widget/home/fliter_enum.dart';
@@ -21,11 +23,19 @@ class FoodDetailTabbarController extends StatefulWidget {
   final Map<String, int?>? nutritionPercent;
   final Map<String, String>? nutritionColors;
 
+  /// The value Home shows; null when not opened from that card.
+  final LastReading? lastReading;
+
+  /// Period to open on when there is no [lastReading].
+  final int? initialPeriod;
+
   const FoodDetailTabbarController(
       {Key? key,
       this.initialTabIndex,
       this.nutritionPercent,
-      this.nutritionColors})
+      this.nutritionColors,
+      this.lastReading,
+      this.initialPeriod})
       : super(key: key);
 
   @override
@@ -49,11 +59,17 @@ class _FoodDetailTabbarControllerState extends State<FoodDetailTabbarController>
   bool isClicked = false;
   var userInfo = AppSettings.userInfo;
 
-  int periodFilterType = 1;
+  int periodFilterType = NutritionEntry.defaultPeriod;
+
+  /// Home's value; dropped once data changes here, as it may be outdated.
+  LastReading? _lastReading;
 
   @override
   void initState() {
     super.initState();
+    _lastReading = widget.lastReading;
+    final period = widget.initialPeriod ?? periodFilterType;
+    periodFilterType = _lastReading?.periodFrom(period) ?? period;
     final initialIndex = widget.initialTabIndex ?? 0;
     _tabController = TabController(
       vsync: this,
@@ -75,6 +91,7 @@ class _FoodDetailTabbarControllerState extends State<FoodDetailTabbarController>
   void update(
       Observable observable, String? notifyName, Map<dynamic, dynamic>? map) {
     if (notifyName == 'food_change_data') {
+      setState(() => _lastReading = null);
       if (overviewKey.currentState != null) {
         overviewKey.currentState!.reloadData(periodFilterType);
       }
@@ -187,7 +204,8 @@ class _FoodDetailTabbarControllerState extends State<FoodDetailTabbarController>
         ),
         const SizedBox(height: 8),
         Expanded(
-          child: FoodOverviewController(key: overviewKey),
+          child: FoodOverviewController(
+              key: overviewKey, lastReading: _lastReading),
         ),
       ]),
       // floatingActionButtonLocation: FloatingActionButtonLocation.endFloat,

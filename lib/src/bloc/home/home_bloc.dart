@@ -852,13 +852,18 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
       navigatorName: haveExercise
           ? NavigatorName.exercrise_dashboard
           : NavigatorName.exercrise_onboarding,
-      args: haveExercise ? null : {'type': 'input'},
+      args: haveExercise
+          ? LastReading(
+              value: roundNumber(model?.exercise?.index ?? 0),
+              unit: model?.exercise?.unit ?? 'kcal',
+              measuredAt: model?.exercise?.createDateTime,
+            ).toArgs()
+          : {'type': 'input'},
     );
 
     // Nutrition (Food)
     final double displayEnergy = model?.energyCard?.consumedEnergy ?? 0;
-    final haveNutrition =
-        model != null && HomeViewFlags.hasRecentNutrition(model);
+    final haveNutrition = model != null && HomeViewFlags.hasNutrition(model);
     final nutrition = HomeMeasurementData(
       title: R.string.dinh_duong.tr(),
       titleColor: haveNutrition ? _haveValueTitleColor : _noValueTitleColor,
@@ -873,7 +878,13 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
       navigatorName: haveNutrition
           ? NavigatorName.detail_food
           : NavigatorName.nutrient_intro_1st_page,
-      args: haveNutrition ? null : null,
+      args: haveNutrition
+          ? LastReading(
+              value: roundNumber(displayEnergy),
+              unit: model.energyCard?.unit ?? 'kcal',
+              measuredAt: model.energyCard?.consumedEnergyDateTime,
+            ).toArgs()
+          : null,
     );
 
     // Emotion

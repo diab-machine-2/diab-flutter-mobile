@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:medical/res/R.dart';
 import 'package:medical/src/bloc/food/food_bloc.dart';
+import 'package:medical/src/modal/home/last_reading.dart';
 import 'package:medical/src/utils/navigation_util.dart';
 import 'package:medical/src/widget/Food/daily_nutrition/daily_nutrition.dart';
 import 'package:medical/src/widget/Food/daily_nutrition/update_meal_page_ai.dart';
@@ -14,16 +15,21 @@ import 'package:medical/src/widget/Exercrises/widget/dash_line_horizontal.dart';
 import 'package:medical/src/widget/helper/helper.dart';
 import 'package:visibility_detector/visibility_detector.dart';
 import 'package:medical/src/widgets/api_error_placeholder.dart';
+import 'package:medical/src/widgets/last_reading_label.dart';
 
 class FoodCalorieTrendChart extends StatefulWidget {
   FoodCalorieTrendChart({
     Key? key,
     required this.periodFilterType,
     this.onDataLoaded,
+    this.lastReading,
   }) : super(key: key);
 
   final int periodFilterType;
   final void Function(bool hasData)? onDataLoaded;
+
+  /// Latest entry, shown while the selected period is empty.
+  final LastReading? lastReading;
 
   @override
   FoodCalorieTrendChartState createState() => FoodCalorieTrendChartState();
@@ -201,6 +207,11 @@ class FoodCalorieTrendChartState extends State<FoodCalorieTrendChart>
               widget.onDataLoaded?.call(newTrends.isNotEmpty);
             }
           });
+          // [trends] is only filled after this frame: don't flash "no data".
+          if (newTrends.isNotEmpty && trends.isEmpty) {
+            return const SizedBox(
+                height: 300, child: Center(child: CircularProgressIndicator()));
+          }
         }
 
         if (state is FoodLoading || state is FoodInitial) {
@@ -290,6 +301,10 @@ class FoodCalorieTrendChartState extends State<FoodCalorieTrendChart>
             const SizedBox(width: 16),
           ],
         ),
+        if (widget.lastReading != null) ...[
+          const SizedBox(height: 16),
+          LastReadingLabel(reading: widget.lastReading!, isEntry: true),
+        ],
         const SizedBox(height: 40),
         // Score label + dashed line — same layout as real chart
         SizedBox(

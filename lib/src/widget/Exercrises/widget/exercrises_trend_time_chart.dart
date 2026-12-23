@@ -14,7 +14,9 @@ import 'package:medical/src/widget/Exercrises/widget/exercrises_ai_suggestion.da
 import 'package:medical/src/widget/helper/helper.dart';
 import 'package:medical/src/app_setting/app_setting.dart';
 import 'package:visibility_detector/visibility_detector.dart';
+import 'package:medical/src/modal/home/last_reading.dart';
 import 'package:medical/src/widgets/api_error_placeholder.dart';
+import 'package:medical/src/widgets/last_reading_label.dart';
 
 class ExercrisesTrendTimeChart extends StatefulWidget {
   const ExercrisesTrendTimeChart({
@@ -23,12 +25,16 @@ class ExercrisesTrendTimeChart extends StatefulWidget {
     required this.onFilterChanged,
     required this.onViewListing,
     required this.filterName,
+    this.lastReading,
   }) : super(key: key);
 
   final int periodFilterType;
   final Function() onFilterChanged;
   final Function() onViewListing;
   final String filterName;
+
+  /// Latest entry, shown while the selected period is empty.
+  final LastReading? lastReading;
 
   @override
   State<ExercrisesTrendTimeChart> createState() =>
@@ -49,7 +55,7 @@ class ExercrisesTrendTimeChartState extends State<ExercrisesTrendTimeChart>
   int value = 0;
   String? trendType = R.string.all;
   int trendTypeIndex = 1;
-  int periodFilterType = 0;
+  late int periodFilterType = widget.periodFilterType;
   int? previousDate = 0;
 
   int minXIndex = 0;
@@ -152,6 +158,7 @@ class ExercrisesTrendTimeChartState extends State<ExercrisesTrendTimeChart>
           if (!mounted) return const SizedBox.shrink();
           currentContext = context;
           ExercriseTrendTimeModel? model;
+          var isEmpty = trends.isEmpty;
 
           if (state is ExercrisesInitial) {
             BlocProvider.of<ExercrisesBloc>(context).add(FetchTimeTrend(
@@ -165,6 +172,7 @@ class ExercrisesTrendTimeChartState extends State<ExercrisesTrendTimeChart>
             final newTrends = model.trendItems.items
                 .where((item) => item.duration != null && item.duration! > 0)
                 .toList();
+            isEmpty = newTrends.isEmpty;
 
             WidgetsBinding.instance.addPostFrameCallback((_) {
               if (mounted) {
@@ -174,7 +182,8 @@ class ExercrisesTrendTimeChartState extends State<ExercrisesTrendTimeChart>
             });
           }
 
-          if (model == null) {
+          // [trends] is only filled after this frame: don't flash "no data".
+          if (model == null || (!isEmpty && trends.isEmpty)) {
             // A failed request used to toast and then spin forever.
             if (state is ExercrisesError) {
               return ApiErrorPlaceholder(message: state.message, height: 450);
@@ -183,10 +192,20 @@ class ExercrisesTrendTimeChartState extends State<ExercrisesTrendTimeChart>
                 height: 450, child: Center(child: CircularProgressIndicator()));
           }
 
-          if (trends.isEmpty) {
-            return Container(
-              height: 100,
-              child: Center(child: Text(R.string.no_data_available.tr())),
+          if (isEmpty) {
+            return Padding(
+              padding: const EdgeInsets.symmetric(vertical: 32),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(R.string.no_data_available.tr()),
+                  if (widget.lastReading != null) ...[
+                    const SizedBox(height: 16),
+                    LastReadingLabel(
+                        reading: widget.lastReading!, isEntry: true),
+                  ],
+                ],
+              ),
             );
           }
 

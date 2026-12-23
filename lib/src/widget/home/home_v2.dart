@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:developer';
 
+import 'package:bot_toast/bot_toast.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_observer/Observable.dart';
@@ -25,6 +26,7 @@ import 'package:medical/src/utils/navigator_name.dart';
 import 'package:medical/src/utils/smart_goal_navigation_util.dart';
 import 'package:medical/src/widget/BloodSugar/blood_sugar_functions.dart';
 import 'package:medical/src/widget/Bmi/bloc/bmi_bloc.dart';
+import 'package:medical/src/widget/Food/nutrition_entry.dart';
 import 'package:medical/src/widget/Food/widget/food_action_popup.dart';
 import 'package:medical/src/widget/Bmi/views/add_bmi/add_bmi_page.dart';
 import 'package:medical/src/widget/Bmi/views/bmi_on_boarding/bmi_on_boarding_page.dart';
@@ -971,12 +973,13 @@ class _HomeControllerState extends State<HomeController>
                                         routeName ==
                                             NavigatorName
                                                 .nutrient_intro_1st_page) {
-                                      _pushNutritionEntry(context);
+                                      await _openNutrition(args);
                                       return;
                                     }
                                     // case input exercise
                                     if (await _showExercriseAddBottomSheet(
-                                            routeName) ==
+                                            routeName,
+                                            args: args) ==
                                         false) {
                                       return;
                                     }
@@ -1269,12 +1272,14 @@ class _HomeControllerState extends State<HomeController>
   }
 
   // show _showMaterialDialog
-  Future<bool> _showExercriseAddBottomSheet(String? routeName) async {
+  Future<bool> _showExercriseAddBottomSheet(String? routeName,
+      {Map<String, dynamic>? args}) async {
     if (routeName == NavigatorName.exercrise_add_v2 ||
         routeName == NavigatorName.exercrise_dashboard ||
         routeName == NavigatorName.add_exercrises) {
       if (_hasExerciseData) {
-        Navigator.pushNamed(context, NavigatorName.exercrise_dashboard);
+        Navigator.pushNamed(context, NavigatorName.exercrise_dashboard,
+            arguments: args);
       } else {
         Navigator.pushNamed(context, NavigatorName.exercrise_onboarding);
       }
@@ -1550,11 +1555,23 @@ class _HomeControllerState extends State<HomeController>
     }
   }
 
-  /// Opens the nutrition dashboard, like the blood pressure KPI. `energyCard`
-  /// only counts today's meals (FOOD-1), so "no kcal today" doesn't mean
-  /// "never logged": the dashboard itself sends a user with no meal in the
-  /// widest range to the intro (`FoodOverviewController`).
-  void _pushNutritionEntry(BuildContext context) {
-    Navigator.pushNamed(context, NavigatorName.detail_food);
+  bool _isOpeningNutrition = false;
+
+  /// Opens the nutrition dashboard or intro directly. Only a KPI showing "--"
+  /// needs a request first, behind a loading overlay (`NutritionEntry`).
+  Future<void> _openNutrition(Map<String, dynamic>? args) async {
+    if (_isOpeningNutrition) return;
+    _isOpeningNutrition = true;
+    final needsCheck = !NutritionEntry.isKnown(args);
+    if (needsCheck) BotToast.showLoading();
+    final NutritionEntry entry;
+    try {
+      entry = await NutritionEntry.resolve(args);
+    } finally {
+      if (needsCheck) BotToast.closeAllLoading();
+      _isOpeningNutrition = false;
+    }
+    if (!mounted) return;
+    Navigator.pushNamed(context, entry.route, arguments: entry.args);
   }
 }

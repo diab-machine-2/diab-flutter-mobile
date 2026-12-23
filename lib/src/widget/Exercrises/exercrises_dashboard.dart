@@ -8,6 +8,7 @@ import 'package:flutter_observer/Observable.dart';
 import 'package:flutter_observer/Observer.dart';
 import 'package:medical/src/app_setting/app_setting.dart';
 import 'package:medical/src/app_setting/firebase_tracking/activity_list_tracking.dart';
+import 'package:medical/src/modal/home/last_reading.dart';
 import 'package:medical/src/utils/app_log.dart';
 import 'package:medical/src/utils/navigation_util.dart';
 import 'package:medical/src/utils/navigator_name.dart';
@@ -26,7 +27,10 @@ import '../../../../../res/R.dart';
 import '../../utils/app_storages.dart';
 
 class ExercriseDashboard extends StatefulWidget {
-  const ExercriseDashboard({Key? key}) : super(key: key);
+  const ExercriseDashboard({Key? key, this.lastReading}) : super(key: key);
+
+  /// The value Home shows; null when not opened from that card.
+  final LastReading? lastReading;
 
   @override
   _ExercriseDashboardState createState() => _ExercriseDashboardState();
@@ -43,10 +47,25 @@ class _ExercriseDashboardState extends State<ExercriseDashboard>
   int periodFilterType = 0;
   bool isConnectHealthApp = false;
 
+  /// Home's value; dropped once data changes here, as it may be outdated.
+  LastReading? _lastReading;
+
+  /// The saved period, widened until it contains Home's value. The date is
+  /// optional in the Home response: without it, look as far back as possible.
+  int _openingPeriod(int stored) {
+    final reading = widget.lastReading;
+    if (reading == null) return stored;
+    return reading.date == null
+        ? LastReading.widestPeriod
+        : reading.periodFrom(stored);
+  }
+
   @override
   void initState() {
     super.initState();
+    _lastReading = widget.lastReading;
     WidgetsBinding.instance.addObserver(this);
+    Observable.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       checkConnectHealthApp();
     });
@@ -63,19 +82,21 @@ class _ExercriseDashboardState extends State<ExercriseDashboard>
   @override
   void update(
       Observable observable, String? notifyName, Map<dynamic, dynamic>? map) {
-    if (notifyName == 'active_change_data_v2') {
-      // overViewKey.currentState!.reloadData(periodFilterType);
+    // The charts reload when this screen is shown again (FilterSegmentButton).
+    if (notifyName == 'active_change_data' ||
+        notifyName == 'active_change_data_v2') {
+      setState(() => _lastReading = null);
     }
   }
 
   @override
   void dispose() {
     Observable.instance.removeObserver(this);
+    WidgetsBinding.instance.removeObserver(this);
     AppSettings.syncDataFromHealthApp().catchError((error) {
       Console.log('Error during sync: $error');
-    }).whenComplete(() {
-      super.dispose();
     });
+    super.dispose();
   }
 
   Future<void> checkConnectHealthApp() async {
@@ -85,6 +106,7 @@ class _ExercriseDashboardState extends State<ExercriseDashboard>
     } else {
       isConnectHealthApp = false;
     }
+    if (!mounted) return;
     setState(() {});
   }
 
@@ -109,9 +131,9 @@ class _ExercriseDashboardState extends State<ExercriseDashboard>
   _initPeriodFilterType() async {
     final periodFilterTypeStr =
         await AppSettings.getPeriodByScreen(ScreenList.EXERCISE.index);
-    final newFilterType = (int.tryParse(periodFilterTypeStr) ?? 0) > 0
-        ? (int.tryParse(periodFilterTypeStr) ?? 0)
-        : 0;
+    final newFilterType =
+        _openingPeriod(int.tryParse(periodFilterTypeStr) ?? 0);
+    if (!mounted) return;
     // Update the state after the async operation
     setState(() {
       periodFilterType = newFilterType;
@@ -237,6 +259,7 @@ class _ExercriseDashboardState extends State<ExercriseDashboard>
                     key: exercrisesTrendTimeChartKey,
                     periodFilterType: periodFilterType,
                     filterName: 'filter_name',
+                    lastReading: _lastReading,
                     onFilterChanged: () {
                       Message.showToastMessage(context, 'Filter changed');
                     },
@@ -273,6 +296,7 @@ class _ExercriseDashboardState extends State<ExercriseDashboard>
           right: 0,
           child: FilterSegmentButton(
             initialFilterType: periodFilterType,
+            openingPeriod: _openingPeriod,
             onFilterChanged: (newFilterType) {
               setState(() {
                 periodFilterType = newFilterType;
