@@ -16,6 +16,7 @@ import 'package:medical/src/widget/Food/widget/add_target_food.dart';
 import 'package:medical/src/widget/food_menu_screens/food_menu/food_menu_page.dart';
 import 'package:medical/src/widget/food_menu_screens/intro_sample_menu/intro_sample_menu_page.dart';
 import 'package:medical/src/widget/helper/show_message.dart';
+import 'package:medical/src/widgets/kpi_skeleton.dart';
 
 class MealDistributionWidget extends StatefulWidget {
   MealDistributionWidget({Key? key}) : super(key: key);
@@ -134,8 +135,7 @@ class MealDistributionWidgetState extends State<MealDistributionWidget>
       }
 
       return model == null
-          ? Container(
-              height: 200, child: Center(child: CircularProgressIndicator()))
+          ? const KpiRowsSkeleton(height: 200)
           : Padding(
               padding: EdgeInsets.only(bottom: 16, left: 16, right: 16, top: 0),
               child: Column(

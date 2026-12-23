@@ -1955,4 +1955,7 @@ class Strings {
   String get watch_on_youtube => 'watch_on_youtube';
   String get conversation_load_error => 'conversation_load_error';
   String get support_contact_unavailable => 'support_contact_unavailable';
+  String get last_reading => 'last_reading';
+  String get last_entry => 'last_entry';
+  String get unnamed_glucose_meter => 'unnamed_glucose_meter';
 }

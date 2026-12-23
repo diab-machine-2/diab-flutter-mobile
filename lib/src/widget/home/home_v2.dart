@@ -25,6 +25,7 @@ import 'package:medical/src/utils/navigator_name.dart';
 import 'package:medical/src/utils/smart_goal_navigation_util.dart';
 import 'package:medical/src/widget/BloodSugar/blood_sugar_functions.dart';
 import 'package:medical/src/widget/Bmi/bloc/bmi_bloc.dart';
+import 'package:medical/src/widget/Food/nutrition_entry.dart';
 import 'package:medical/src/widget/Food/widget/food_action_popup.dart';
 import 'package:medical/src/widget/Bmi/views/add_bmi/add_bmi_page.dart';
 import 'package:medical/src/widget/Bmi/views/bmi_on_boarding/bmi_on_boarding_page.dart';
@@ -62,6 +63,7 @@ import 'package:medical/src/widget/home/home_daily_care.dart';
 import 'package:medical/src/modal/learning/learning_post_model.dart';
 import 'package:medical/src/widget/home/home_remote_config.dart';
 import 'package:medical/src/app_setting/firebase_remote_config.dart';
+import 'package:medical/src/widget/Food/nutrition_opening_page.dart';
 
 class HomeController extends StatefulWidget {
   const HomeController({super.key, this.sharedCode});
@@ -971,12 +973,13 @@ class _HomeControllerState extends State<HomeController>
                                         routeName ==
                                             NavigatorName
                                                 .nutrient_intro_1st_page) {
-                                      _pushNutritionEntry(context);
+                                      _openNutrition(args);
                                       return;
                                     }
                                     // case input exercise
                                     if (await _showExercriseAddBottomSheet(
-                                            routeName) ==
+                                            routeName,
+                                            args: args) ==
                                         false) {
                                       return;
                                     }
@@ -995,12 +998,12 @@ class _HomeControllerState extends State<HomeController>
 
                                     if (routeName == NavigatorName.add_bmi) {
                                       BmiBloc _bmiBloc = context.read();
-                                      var additionalArg = {
+                                      // A copy: args belongs to the cached HomeModel, which is
+                                      // stored as JSON and cannot hold a bloc.
+                                      final newArgs = <String, dynamic>{
+                                        ...?args,
                                         AddBmiPage.bmiBlocKey: _bmiBloc,
                                       };
-                                      var newArgs = (args
-                                            ?..addAll(additionalArg)) ??
-                                          additionalArg;
                                       Navigator.pushNamed(
                                         context,
                                         routeName!,
@@ -1269,12 +1272,14 @@ class _HomeControllerState extends State<HomeController>
   }
 
   // show _showMaterialDialog
-  Future<bool> _showExercriseAddBottomSheet(String? routeName) async {
+  Future<bool> _showExercriseAddBottomSheet(String? routeName,
+      {Map<String, dynamic>? args}) async {
     if (routeName == NavigatorName.exercrise_add_v2 ||
         routeName == NavigatorName.exercrise_dashboard ||
         routeName == NavigatorName.add_exercrises) {
       if (_hasExerciseData) {
-        Navigator.pushNamed(context, NavigatorName.exercrise_dashboard);
+        Navigator.pushNamed(context, NavigatorName.exercrise_dashboard,
+            arguments: args);
       } else {
         Navigator.pushNamed(context, NavigatorName.exercrise_onboarding);
       }
@@ -1550,11 +1555,16 @@ class _HomeControllerState extends State<HomeController>
     }
   }
 
-  /// Opens the nutrition dashboard, like the blood pressure KPI. `energyCard`
-  /// only counts today's meals (FOOD-1), so "no kcal today" doesn't mean
-  /// "never logged": the dashboard itself sends a user with no meal in the
-  /// widest range to the intro (`FoodOverviewController`).
-  void _pushNutritionEntry(BuildContext context) {
-    Navigator.pushNamed(context, NavigatorName.detail_food);
+  /// Opens the nutrition dashboard. Only a KPI showing "--" needs a request
+  /// first to choose between dashboard and intro ([NutritionOpeningPage]).
+  void _openNutrition(Map<String, dynamic>? args) {
+    if (NutritionEntry.isKnown(args)) {
+      Navigator.pushNamed(context, NavigatorName.detail_food, arguments: args);
+      return;
+    }
+    Navigator.push(
+        context,
+        MaterialPageRoute(
+            builder: (_) => NutritionOpeningPage(kpiArgs: args)));
   }
 }

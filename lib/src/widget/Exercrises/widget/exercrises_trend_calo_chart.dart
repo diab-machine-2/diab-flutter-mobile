@@ -26,6 +26,7 @@ import 'package:medical/src/widgets/empty_data_box.dart';
 
 import '../../../widgets/network_image_widget.dart';
 import 'package:medical/src/widgets/api_error_placeholder.dart';
+import 'package:medical/src/widgets/kpi_skeleton.dart';
 
 class ExercrisesTrendCaloChart extends StatefulWidget {
   ExercrisesTrendCaloChart(
@@ -131,9 +132,7 @@ class ExercrisesTrendCaloChartState extends State<ExercrisesTrendCaloChart>
             model = state.model;
           }
           return model == null
-              ? Container(
-                  height: 491.5,
-                  child: Center(child: CircularProgressIndicator()))
+              ? const KpiChartSkeleton(height: 491.5)
               : Container(
                   color: R.color.transparent,
                   padding: EdgeInsets.only(left: 16, right: 16, bottom: 16),

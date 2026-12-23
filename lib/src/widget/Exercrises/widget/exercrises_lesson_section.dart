@@ -5,6 +5,7 @@ import 'package:medical/res/R.dart';
 import 'package:medical/src/bloc/exercrises/exercrises_bloc.dart';
 import 'package:medical/src/model/response/exercise_lesson_response.dart';
 import 'package:medical/src/widgets/network_image_widget.dart';
+import 'package:medical/src/widgets/kpi_skeleton.dart';
 
 class ExercrisesLessonSection extends StatefulWidget {
   const ExercrisesLessonSection({super.key, required this.onLessonTap});
@@ -144,9 +145,7 @@ class ExercrisesLessonSectionState extends State<ExercrisesLessonSection> {
           return const SizedBox();
         }
         // Widget hiển thị khi đang loading
-        return Center(
-          child: CircularProgressIndicator(),
-        );
+        return const KpiLessonSkeleton();
       }),
     );
   }

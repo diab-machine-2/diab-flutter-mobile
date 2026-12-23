@@ -47,10 +47,9 @@ class ListDataState extends State<ListData> {
 
   @override
   Widget build(BuildContext context) {
-    final height = MediaQuery.of(context).size.height -
-        MediaQuery.of(context).padding.top -
-        MediaQuery.of(context).padding.bottom -
-        54;
+    // Not "screen - padding.top": a bottom sheet always gets padding.top = 0,
+    // which pushed the title under the status bar.
+    final height = MediaQuery.of(context).size.height * 0.85;
 
     // final double countHight = glucoseData.length * 48.0 + 216;
 
@@ -70,9 +69,11 @@ class ListDataState extends State<ListData> {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text('Chỉ số đường huyết đã đo',
-                    style:
-                        TextStyle(fontSize: 24, fontWeight: FontWeight.w700)),
+                Expanded(
+                  child: Text('Chỉ số đường huyết đã đo',
+                      style:
+                          TextStyle(fontSize: 24, fontWeight: FontWeight.w700)),
+                ),
                 GestureDetector(
                   onTap: () {
                     Navigator.pop(context);
@@ -302,7 +303,7 @@ class ListDataState extends State<ListData> {
                     Padding(
                       padding: const EdgeInsets.only(top: 20),
                       child: Text(
-                          'Chúc mừng bạn đã động bộ thành công ${selectedGlucose.length} / ${selectedGlucose.length} chỉ số đã chọn từ thiết bị.',
+                          'Chúc mừng bạn đã đồng bộ thành công ${selectedGlucose.length} / ${selectedGlucose.length} chỉ số đã chọn từ thiết bị.',
                           textAlign: TextAlign.center,
                           style: TextStyle(
                               color: R.color.textDark,
