@@ -211,9 +211,8 @@ void main() {
     });
   });
 
-  // Decides intro vs. data for "Dinh dưỡng" on Home (FOOD-5).
-  group('HomeViewFlags.hasRecentNutrition', () {
-    final now = DateTime(2026, 11, 3, 12);
+  // Decides whether "Dinh dưỡng" on Home shows a value.
+  group('HomeViewFlags.hasNutrition', () {
     HomeModel withMeal(double kcal, DateTime? at) => _model(
           energyCard: EnergyCardModel(
             consumedEnergy: kcal,
@@ -224,63 +223,18 @@ void main() {
         );
 
     test('no energy card => false', () {
-      expect(HomeViewFlags.hasRecentNutrition(_model(), now: now), isFalse);
+      expect(HomeViewFlags.hasNutrition(_model()), isFalse);
     });
 
-    test('meal within 90 days => true', () {
-      expect(
-          HomeViewFlags.hasRecentNutrition(
-              withMeal(500, now.subtract(const Duration(days: 5))),
-              now: now),
+    test('a meal counts whatever its age', () {
+      expect(HomeViewFlags.hasNutrition(withMeal(500, DateTime.now())), isTrue);
+      expect(HomeViewFlags.hasNutrition(withMeal(5961, DateTime(2025, 10, 20))),
           isTrue);
-    });
-
-    test('dev account 0000656565: one meal from 20/10/2025 => false', () {
-      expect(
-          HomeViewFlags.hasRecentNutrition(
-              withMeal(5961, DateTime(2025, 10, 20)),
-              now: now),
-          isFalse);
     });
 
     test('zero kcal or default date => false', () {
-      expect(HomeViewFlags.hasRecentNutrition(withMeal(0, now), now: now),
-          isFalse);
-      expect(HomeViewFlags.hasRecentNutrition(withMeal(500, null), now: now),
-          isFalse);
-    });
-  });
-  // Home BP KPI: dashboard (90 days) or intro, decided before navigating.
-  group('HomeViewFlags.hasRecentBloodPressure', () {
-    final now = DateTime(2026, 11, 13, 12);
-    HomeModel bp(DateTime? at, {double sys = 120, double dia = 80}) => _model(
-        systolic: sys,
-        diastolic: dia,
-        bpDate: at == null ? null : at.millisecondsSinceEpoch ~/ 1000);
-
-    test('reading within 90 days => true', () {
-      expect(
-          HomeViewFlags.hasRecentBloodPressure(
-              bp(now.subtract(const Duration(days: 89))),
-              now: now),
-          isTrue);
-    });
-
-    test('staging 0702112615: last reading 02/02/2026 => false', () {
-      expect(
-          HomeViewFlags.hasRecentBloodPressure(bp(DateTime(2026, 2, 2)),
-              now: now),
-          isFalse);
-    });
-
-    test('no value or no date => false', () {
-      expect(HomeViewFlags.hasRecentBloodPressure(_model(), now: now),
-          isFalse);
-      expect(HomeViewFlags.hasRecentBloodPressure(bp(null), now: now),
-          isFalse);
-      expect(
-          HomeViewFlags.hasRecentBloodPressure(bp(now, sys: 0), now: now),
-          isFalse);
+      expect(HomeViewFlags.hasNutrition(withMeal(0, DateTime.now())), isFalse);
+      expect(HomeViewFlags.hasNutrition(withMeal(500, null)), isFalse);
     });
   });
 }

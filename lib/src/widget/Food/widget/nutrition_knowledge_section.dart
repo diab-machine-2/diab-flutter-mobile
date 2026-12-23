@@ -11,6 +11,7 @@ import 'package:medical/src/utils/navigation_util.dart';
 import 'package:medical/src/widget/helper/tracking_manager.dart';
 import 'package:medical/src/widget/my_plan_screens/lesson_tab/lesson_detail/lesson_detail.dart';
 import 'package:medical/src/widgets/network_image_widget.dart';
+import 'package:medical/src/widgets/kpi_skeleton.dart';
 
 /// Widget hiển thị "Kiến thức từ Chuyên gia DiaB"
 /// Dữ liệu từ FoodClient().fetchNutritionLessons()
@@ -120,18 +121,7 @@ class _NutritionKnowledgeSectionState extends State<NutritionKnowledgeSection> {
   @override
   Widget build(BuildContext context) {
     if (_isLoading) {
-      return Container(
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.all(Radius.circular(16)),
-        ),
-        padding: const EdgeInsets.symmetric(vertical: 40),
-        child: Center(
-          child: CircularProgressIndicator(
-            valueColor: AlwaysStoppedAnimation<Color>(R.color.mainColor),
-          ),
-        ),
-      );
+      return const KpiLessonSkeleton();
     }
 
     if (_hasError || _lessons.isEmpty) {

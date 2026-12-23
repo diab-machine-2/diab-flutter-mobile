@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_observer/Observable.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:medical/res/R.dart';
+import 'package:medical/src/modal/error/error_model.dart' as api;
 import 'package:medical/src/repo/glucose/glucose_client.dart';
 import 'package:medical/src/utils/navigator_name.dart';
 import 'package:medical/src/utils/utils.dart';
@@ -332,6 +333,25 @@ class _BloodSugarImageCaptureState extends State<BloodSugarImageCapture>
   void _manualInputSelect() {
     Navigator.pushNamed(context, NavigatorName.add_blood_sugar_new,
         arguments: {'type': 'input'});
+  }
+
+  void _showMeterOutOfRangeDialog(String message) {
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (BuildContext context) {
+        return AlertDialog(
+          title: const Text('Chỉ số ngoài ngưỡng máy đo'),
+          content: Text(message),
+          actions: [
+            TextButton(
+              child: const Text('Đã hiểu'),
+              onPressed: () => Navigator.pop(context),
+            ),
+          ],
+        );
+      },
+    );
   }
 
   void _showErrorDialog(String message) {
@@ -998,10 +1018,18 @@ class _BloodSugarImageCaptureState extends State<BloodSugarImageCapture>
         });
       }
     } catch (e) {
-      BotToast.showText(text: 'Lỗi khi phân tích ảnh');
+      if (!mounted) return;
       setState(() {
         _isAnalyzing = false;
       });
+      final message = e is api.Error ? (e.message ?? '') : '';
+      if (e is api.Error && (e.code == 'METER_HI' || e.code == 'METER_LO')) {
+        // Chỉ số vượt ngưỡng máy đo: bắt người dùng bấm đóng, không dùng toast.
+        _showMeterOutOfRangeDialog(message);
+      } else {
+        BotToast.showText(
+            text: message.isNotEmpty ? message : 'Lỗi khi phân tích ảnh');
+      }
     }
   }
 }

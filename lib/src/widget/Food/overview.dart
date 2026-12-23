@@ -4,6 +4,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:medical/res/R.dart';
 import 'package:medical/src/bloc/food/food_bloc.dart';
 import 'package:medical/src/app_setting/firebase_tracking/kpi_nutrition_tracking.dart';
+import 'package:medical/src/modal/home/last_reading.dart';
 import 'package:medical/src/repo/food/food_client.dart';
 import 'package:medical/src/utils/navigator_name.dart';
 import 'package:medical/src/utils/utils.dart';
@@ -22,7 +23,12 @@ import 'package:shared_preferences/shared_preferences.dart';
 class FoodOverviewController extends StatefulWidget {
   FoodOverviewController({
     Key? key,
+    this.lastReading,
   }) : super(key: key);
+
+  /// Latest entry, shown while the selected period is empty.
+  final LastReading? lastReading;
+
   @override
   FoodOverviewControllerState createState() => FoodOverviewControllerState();
 }
@@ -101,9 +107,10 @@ class FoodOverviewControllerState extends State<FoodOverviewController>
 
   /// Same rule as the blood pressure dashboard: an empty period only sends
   /// the user to the intro when there's no meal in the widest range either.
-  /// Home opens this dashboard straight from `energyCard`, which only counts
-  /// today's meals. On an error, stay here.
+  /// Home checks this before opening (`NutritionEntry`); this is for the
+  /// other entry points. On an error, stay here.
   Future<void> _leaveIfNoDataAtAll() async {
+    if (widget.lastReading != null) return;
     if (_isCheckingNoData || _hasMealInWidestRange) return;
     _isCheckingNoData = true;
     try {
@@ -164,6 +171,7 @@ class FoodOverviewControllerState extends State<FoodOverviewController>
                       children: [
                         FoodCalorieTrendChart(
                           key: calorieTrendKey,
+                          lastReading: widget.lastReading,
                           periodFilterType:
                               FoodDetailTabbarController.of(context)
                                       ?.periodFilterType ??

@@ -16,12 +16,14 @@ import 'package:medical/src/repo/user/user_client.dart';
 import 'package:medical/src/utils/app_media_query.dart';
 import 'package:medical/src/utils/date_utils.dart';
 import 'package:medical/src/widget/helper/helper.dart';
+import 'package:medical/src/utils/api_error.dart';
 import 'package:medical/src/widget/helper/show_message.dart';
 import 'package:medical/src/widget/helper/tracking_manager.dart';
 import 'package:medical/src/widgets/button_widget.dart';
 import 'package:medical/src/widgets/custom_checkbox_widget.dart';
 import '../blocs/rocheConnection_cubit.dart';
 import '../data/models/GlucoseMeasurementRecord.dart';
+import '../glucose_readings_submit.dart';
 import '../data/models/glucose_config.dart';
 import '../data/models/glucose_functions.dart';
 import '../utils/glucose_sync_cache.dart';
@@ -58,6 +60,8 @@ class _ScanDeviceViewState extends State<ScanDeviceView>
   AppStatus appStatus = AppStatus.isScanning;
   StreamController<int> secondsStreamController = StreamController<int>();
   Stream<int> get secondsStream => secondsStreamController.stream;
+  Timer? _scanTimeout;
+  StreamSubscription<List<ScanResult>>? _scanResultSub;
   StreamSubscription? characteristicListener;
   StreamSubscription? _racpResponseListener;
   StreamSubscription? _contextListener;
@@ -179,6 +183,7 @@ class _ScanDeviceViewState extends State<ScanDeviceView>
     selectedGlucose.removeWhere((element) => _glucoseMapKey(element) == key);
   }
   Timer? _statusTimer;
+  Timer? _dataCheckTimer;
 
   void _safeSetState(VoidCallback fn) {
     if (mounted) {
@@ -199,8 +204,17 @@ class _ScanDeviceViewState extends State<ScanDeviceView>
   @override
   void dispose() {
     _statusTimer?.cancel();
+    _dataCheckTimer?.cancel();
+    _cancelScanWatchers();
+    // The scan is global to the plugin: leaving mid-scan must stop it, or it
+    // runs until its own 25 s timeout with nobody listening.
+    if (FlutterBluePlus.isScanningNow) {
+      FlutterBluePlus.stopScan().catchError(
+          (Object e, StackTrace s) => TrackingManager.recordError(e, s));
+    }
     if (device != null) {
-      device!.disconnect();
+      device!.disconnect().catchError(
+          (Object e, StackTrace s) => TrackingManager.recordError(e, s));
     }
     characteristicListener?.cancel();
     _racpResponseListener?.cancel();
@@ -257,17 +271,32 @@ class _ScanDeviceViewState extends State<ScanDeviceView>
     );
   }
 
+  bool _closing = false;
+
+  /// Repeated taps while a slow disconnect was running each popped one more
+  /// route once it finished, until the navigator had none left ("Bad state:
+  /// No element"). Now only the first tap acts, and it pops this screen
+  /// whether or not the disconnect succeeded.
+  Future<void> _close() async {
+    if (_closing) return;
+    _closing = true;
+    try {
+      if (device != null) {
+        await device!.disconnect();
+      }
+      await FlutterBluePlus.stopScan();
+    } catch (e, s) {
+      TrackingManager.recordError(e, s);
+    } finally {
+      if (mounted) Navigator.of(context).maybePop();
+    }
+  }
+
   Widget _btnClose(BuildContext context) {
     return Align(
       alignment: Alignment.topRight,
       child: InkWell(
-        onTap: () async {
-          if (device != null) {
-            await device!.disconnect();
-          }
-          await FlutterBluePlus.stopScan();
-          Navigator.pop(context);
-        },
+        onTap: _close,
         child: Container(
           height: 32,
           width: 32,
@@ -290,21 +319,54 @@ class _ScanDeviceViewState extends State<ScanDeviceView>
 
   Future<void> submitSyncDataNew(
       List<Map<String, String>> selectedGlucose) async {
-    if (mounted) {
-      setState(() {
-        isLoading = true;
-      });
-    }
-    bool result = await GlucoseClient().postGlucoseInputs(selectedGlucose,
-        modelName: modelName, modelNumber: modelNumber);
-    if (mounted) {
-      setState(() {
+    // A second tap while the first request runs would post the readings twice.
+    if (isLoading) return;
+    _safeSetState(() {
+      isLoading = true;
+    });
+    final bool saved;
+    try {
+      // postGlucoseInputs() throws on failure instead of returning false.
+      saved = await submitGlucoseReadings(
+        post: () => GlucoseClient().postGlucoseInputs(selectedGlucose,
+            modelName: modelName, modelNumber: modelNumber),
+        afterSuccess: () => _afterGlucoseReadingsSaved(selectedGlucose),
+        onError: (e, s) => TrackingManager.recordError(e, s),
+      );
+    } finally {
+      _safeSetState(() {
         isLoading = false;
       });
     }
-    if (result) {
+    if (saved) {
+      Future.delayed(Duration(seconds: 2)).then((value) => Observable.instance
+          .notifyObservers([],
+              notifyName: "glucose_change_data", map: {'index': 1}));
+      return;
+    }
+
+    // API postGlucoseInputs() failed: nothing was cached, the user can retry.
+    await TrackingManager.trackEvent(
+      'glucose_sync',
+      'kpi_glucose_sync',
+      params: {
+        'device_record': selectedGlucose.length,
+        'status': 'fail',
+        'error_message': 'Không thể đồng bộ dữ liệu.',
+      },
+    );
+    if (!mounted) return;
+    Message.showToastMessage(
+        context, 'Không thể đồng bộ dữ liệu, xin vui lòng thử lại sau.');
+  }
+
+  /// Runs only after the server saved the readings.
+  Future<void> _afterGlucoseReadingsSaved(
+      List<Map<String, String>> selectedGlucose) async {
+    if (mounted) {
       Message.showToastMessage(
           context, "Đồng bộ chỉ số đường huyết thành công!");
+    }
 
       // API postGlucoseInputs() successful
 
@@ -416,25 +478,6 @@ class _ScanDeviceViewState extends State<ScanDeviceView>
         'kpi_glucose_add',
         params: {"index_time": 'Kết nối máy', 'method': 'device'},
       );
-
-      Future.delayed(Duration(seconds: 2)).then((value) => Observable.instance
-          .notifyObservers([],
-              notifyName: "glucose_change_data", map: {'index': 1}));
-    } else {
-      // API postGlucoseInputs() failed
-
-      await TrackingManager.trackEvent(
-        'glucose_sync',
-        'kpi_glucose_sync',
-        params: {
-          'device_record': selectedGlucose.length,
-          'status': 'fail',
-          'error_message': 'Không thể đồng bộ dữ liệu.',
-        },
-      );
-      Message.showToastMessage(
-          context, 'Không thể đồng bộ dữ liệu, xin vui lòng thử lại sau.');
-    }
   }
 
   Widget _selectData(BuildContext context) {
@@ -526,7 +569,7 @@ class _ScanDeviceViewState extends State<ScanDeviceView>
                 width: double.infinity,
                 child: ButtonWidget(
                   title: 'Xác nhận & Xem dữ liệu',
-                  onPressed: selectedGlucose.isEmpty
+                  onPressed: selectedGlucose.isEmpty || isLoading
                       ? null
                       : () {
                           submitSyncDataNew(selectedGlucose);
@@ -1216,6 +1259,7 @@ class _ScanDeviceViewState extends State<ScanDeviceView>
   }
 
   void _startScan() async {
+    _cancelScanWatchers();
     try {
       List<BluetoothDevice> connectedDevices = FlutterBluePlus.connectedDevices;
 
@@ -1223,34 +1267,42 @@ class _ScanDeviceViewState extends State<ScanDeviceView>
         await device.disconnect();
       }
 
-      Timer? scanTimeout; // Add a Timer variable to manage the timeout
-      scanTimeout = Timer(Duration(seconds: 25), () {
+      if (!mounted) return;
+
+      _scanTimeout = Timer(Duration(seconds: 25), () {
         if (!deviceFound || appStatus == AppStatus.isScanning) {
-          setState(() {
+          _safeSetState(() {
             appStatus = AppStatus.isNoDeviceFound;
           });
           FlutterBluePlus.stopScan();
         }
       });
 
-      FlutterBluePlus.startScan(
+      // Awaited so a platform error (Bluetooth off, no permission) lands in
+      // the catch below instead of escaping. It returns once the scan has
+      // started, and scanResults re-emits its latest value to the listener.
+      await FlutterBluePlus.startScan(
         timeout: Duration(seconds: 25),
         withServices: [
           Guid.fromString(GlucoseProfileConfiguration.GLUCOSE_SERVICE_UUID),
           Guid.fromString(GlucoseProfileConfiguration.ROCHE_SERVICE_UUID),
         ],
       );
+      if (!mounted) return;
 
-      final scanResultSub =
-          FlutterBluePlus.scanResults.listen((scanResultList) {
-        if (!deviceFound && appStatus == AppStatus.isScanning) {
-          connectToAvailableDevice(scanResultList);
-          scanTimeout?.cancel(); // Cancel the timeout when a device is found
-        }
-      });
-      FlutterBluePlus.cancelWhenScanComplete(scanResultSub);
+      _scanResultSub = FlutterBluePlus.scanResults.listen(
+        (scanResultList) {
+          if (!mounted) return;
+          if (!deviceFound && appStatus == AppStatus.isScanning) {
+            connectToAvailableDevice(scanResultList);
+            _scanTimeout?.cancel(); // Cancel the timeout when a device is found
+          }
+        },
+        onError: (Object e, StackTrace s) => TrackingManager.recordError(e, s),
+      );
+      FlutterBluePlus.cancelWhenScanComplete(_scanResultSub!);
     } catch (e, s) {
-      setState(() {
+      _safeSetState(() {
         deviceFound = false;
         appStatus = AppStatus.isNoDeviceFound;
       });
@@ -1258,12 +1310,21 @@ class _ScanDeviceViewState extends State<ScanDeviceView>
     }
   }
 
+  /// The 25 s timeout and the result listener belong to one scan: a rescan
+  /// replaces them, and leaving the screen cancels them.
+  void _cancelScanWatchers() {
+    _scanTimeout?.cancel();
+    _scanTimeout = null;
+    _scanResultSub?.cancel();
+    _scanResultSub = null;
+  }
+
   void connectToAvailableDevice(List<ScanResult> scanResultList) async {
     if (scanResultList.isNotEmpty) {
       final result = scanResultList.first;
       // Since startScan is already filtered with required service UUIDs,
       // any result here should be a valid glucose device. Do not rely on name.
-      setState(() {
+      _safeSetState(() {
         deviceFound = true;
         device = result.device;
         appStatus = AppStatus.isConnecting;
@@ -2018,7 +2079,14 @@ class _ScanDeviceViewState extends State<ScanDeviceView>
 
     log('🔍 DEBUG: startCheckingData called, initial records: ${glucoseMeasurementRecordList.length}');
 
-    Timer.periodic(Duration(seconds: 1), (timer) async {
+    // Kept in a field so dispose (and a second call) can stop it; it used to
+    // keep ticking after the screen closed and then call setState.
+    _dataCheckTimer?.cancel();
+    _dataCheckTimer = Timer.periodic(Duration(seconds: 1), (timer) async {
+      if (!mounted) {
+        timer.cancel();
+        return;
+      }
       log('🔍 DEBUG: Checking data - current: ${glucoseMeasurementRecordList.length}, previous: $previousDataCount, noDataCount: $noDataCount, hasReceivedData: $hasReceivedData, racpCompleted: $_racpCompleted');
 
       // Check 1: If RACP response indicates completion, process immediately
@@ -2119,8 +2187,22 @@ class _ScanDeviceViewState extends State<ScanDeviceView>
 
       if (glucoseDataRequest.isNotEmpty) {
         log('🔍 DEBUG: Calling API with data: ${glucoseDataRequest.map((e) => 'glucose: ${e.glucose}, date: ${e.date}').toList()}');
-        final result =
-            await GlucoseClient().fetchGlucoseInputNotExist(glucoseDataRequest);
+        final List result;
+        try {
+          result = await GlucoseClient()
+              .fetchGlucoseInputNotExist(glucoseDataRequest);
+        } catch (e, s) {
+          // Without the server's answer we cannot tell which readings are
+          // new, so nothing is shown for upload. The screen used to stay on
+          // "syncing" with the error uncaught; tell the user and close it so
+          // they can sync again.
+          TrackingManager.recordError(e, s);
+          if (!mounted) return;
+          Message.showToastMessage(context, apiErrorMessage(e));
+          await _close();
+          return;
+        }
+        if (!mounted) return;
 
         log('🔍 DEBUG: API result.length = ${result.length}');
         log('🔍 DEBUG: API result content: $result');

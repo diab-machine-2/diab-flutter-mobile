@@ -13,6 +13,7 @@ import 'package:medical/src/widget/helper/helper.dart';
 import 'package:medical/src/widgets/api_error_placeholder.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:medical/src/widgets/empty_data_box.dart';
+import 'package:medical/src/widgets/kpi_skeleton.dart';
 
 class BloodPressureDistributionChart extends StatefulWidget {
   BloodPressureDistributionChart({
@@ -95,8 +96,7 @@ class BloodPressureDistributionChartState
             if (state is BloodPressureError) {
               return ApiErrorPlaceholder(message: state.message, height: 240);
             }
-            return Container(
-                height: 240, child: Center(child: CircularProgressIndicator()));
+            return const KpiRowsSkeleton(height: 240);
           }
           return Container(
             decoration: BoxDecoration(

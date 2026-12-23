@@ -1,3 +1,40 @@
+# ===========================================================================
+# AGP baseline rules (copied from proguard-android.txt of AGP 8.7.3).
+# The AGP default file is NOT reliably part of the merged R8 config in this
+# project (Flutter's Gradle plugin rewrites `proguardFiles` for release), which
+# caused JNI native methods to be renamed -> UnsatisfiedLinkError at launch
+# (androidx.datastore.core.NativeSharedCounter). Keep these here explicitly.
+# ===========================================================================
+-dontoptimize
+-keepattributes AnnotationDefault,EnclosingMethod,InnerClasses,RuntimeVisibleAnnotations,RuntimeVisibleParameterAnnotations,RuntimeVisibleTypeAnnotations,Signature
+-keepclasseswithmembernames,includedescriptorclasses class * {
+    native <methods>;
+}
+-keepclassmembers public class * extends android.view.View {
+    void set*(***);
+    *** get*();
+}
+-keepclassmembers class * extends android.app.Activity {
+    public void *(android.view.View);
+}
+-keepclassmembers enum * {
+    public static **[] values();
+    public static ** valueOf(java.lang.String);
+}
+-keepclassmembers class * implements android.os.Parcelable {
+    public static final ** CREATOR;
+}
+-keepclassmembers class * {
+    @android.webkit.JavascriptInterface <methods>;
+}
+-keep class androidx.annotation.Keep
+-keep @androidx.annotation.Keep class * { *; }
+-keepclasseswithmembers class * { @androidx.annotation.Keep <methods>; }
+-keepclasseswithmembers class * { @androidx.annotation.Keep <fields>; }
+-keepclasseswithmembers class * { @androidx.annotation.Keep <init>(...); }
+-dontwarn android.support.**
+-dontwarn androidx.**
+
 # for flutter_blue_plus
 -keep class com.boskokg.flutter_blue_plus.** { *; }
 
@@ -50,8 +87,11 @@
 -keep class com.mixpanel.mixpanel_flutter.** { *; }
 -dontwarn com.mixpanel.**
 
-# Keep all Flutter plugin classes to prevent method channel failures
--keep class io.flutter.plugins.** { *; }
+# Keep all Flutter plugin classes to prevent method channel failures.
+# `io.flutter.plugins.*.**` = official plugins in sub-packages (sharedpreferences,
+# urllauncher, imagepicker, camera, ...). GeneratedPluginRegistrant (directly in
+# `io.flutter.plugins`) is excluded here but already has @Keep.
+-keep class io.flutter.plugins.*.** { *; }
 -keep class * implements io.flutter.plugin.common.PluginRegistry$Registrar { *; }
 -keep class * implements io.flutter.embedding.engine.plugins.FlutterPlugin { *; }
 -keep class * implements io.flutter.plugin.common.MethodCallHandler { *; }
@@ -98,10 +138,49 @@
 -keep,allowobfuscation,allowshrinking class io.flutter.plugins.sharedpreferences.** { *; }
 -keep,allowobfuscation,allowshrinking class dev.flutter.pigeon.shared_preferences_android.** { *; }
 
-# Keep method channel names to prevent obfuscation
--keepclassmembers class * {
-    public static final java.lang.String *;
+# (Removed) `-keepclassmembers class * { public static final java.lang.String *; }`
+# It matched every class in the app + all libraries, blocking obfuscation broadly.
+# Channel names are compile-time constants inlined at the call site, so renaming
+# the fields does not change the channel string sent to Flutter.
+
+# ---------------------------------------------------------------------------
+# Attributes: needed for Gson/generics, annotations, and readable crash traces
+# ---------------------------------------------------------------------------
+-keepattributes Signature,*Annotation*,InnerClasses,EnclosingMethod,Exceptions
+-keepattributes SourceFile,LineNumberTable
+-renamesourcefileattribute SourceFile
+
+# ---------------------------------------------------------------------------
+# Gson (R8 full mode is the default on AGP 8+, which strips generic signatures
+# from TypeToken subclasses unless kept). Used by flutter_local_notifications
+# for scheduled notifications and by the Zoom SDK.
+# ---------------------------------------------------------------------------
+-keep class com.google.gson.reflect.TypeToken { *; }
+-keep class * extends com.google.gson.reflect.TypeToken
+-keep,allowobfuscation,allowshrinking class com.google.gson.reflect.TypeToken
+-keep,allowobfuscation,allowshrinking class * extends com.google.gson.reflect.TypeToken
+-keepclassmembers,allowobfuscation class * {
+    @com.google.gson.annotations.SerializedName <fields>;
 }
+
+# flutter_local_notifications: models serialized with Gson into SharedPreferences
+-keep class com.dexterous.** { *; }
+
+# ---------------------------------------------------------------------------
+# Local SDKs shipped as jar/aar in android/app/libs (no consumer rules inside)
+# ---------------------------------------------------------------------------
+# i-SENS glucose meter BLE SDK (iBLE.jar) — callbacks invoked from SDK internals
+-keep class com.isens.** { *; }
+-keep interface com.isens.** { *; }
+-dontwarn com.isens.**
+# VNPay merchant SDK (merchant-1.0.25.aar)
+-keep class com.vnpay.** { *; }
+-keep interface com.vnpay.** { *; }
+-dontwarn com.vnpay.**
+
+# Branch SDK reads the advertising id via reflection
+-keep class com.google.android.gms.ads.identifier.AdvertisingIdClient { *; }
+-keep class com.google.android.gms.ads.identifier.AdvertisingIdClient$Info { *; }
 
 -dontwarn com.crashlytics.android.ndk.CrashlyticsNdk
 -dontwarn com.google.android.exoplayer2.trackselection.TrackSelectionOverrides$Builder
@@ -270,3 +349,25 @@
 -optimizations !code/simplification/arithmetic,!code/simplification/cast,!field/*,!class/merging/*
 -allowaccessmodification
 -repackageclasses ''
+# ---------------------------------------------------------------------------
+# R8 missing classes surfaced after enabling minify (Dec 2026).
+# These are OPTIONAL dependencies referenced by SDKs but never packaged in the
+# app (mostly Zoom SDK UI modules + OkHttp TLS providers). They were already
+# absent before R8 was enabled, so -dontwarn does not change runtime behavior.
+# ---------------------------------------------------------------------------
+# Zoom SDK optional UI stacks
+-dontwarn androidx.compose.**
+-dontwarn androidx.constraintlayout.compose.**
+-dontwarn androidx.navigation.**
+-dontwarn androidx.lifecycle.compose.**
+-dontwarn androidx.activity.compose.**
+-dontwarn androidx.car.app.**
+-dontwarn androidx.biometric.**
+-dontwarn com.google.zxing.**
+# Provided by the device at runtime (Jetpack WindowManager)
+-dontwarn androidx.window.extensions.**
+-dontwarn androidx.window.sidecar.**
+# OkHttp optional TLS providers
+-dontwarn org.bouncycastle.jsse.**
+-dontwarn org.conscrypt.**
+-dontwarn org.openjsse.**

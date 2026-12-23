@@ -312,9 +312,9 @@ public class MainActivity extends FlutterFragmentActivity {
                 try {
                     if (IBLE_ScannerServiceParser.decodeDeviceAdvData(scanRecord)) {
                         if (device.getBondState() == BluetoothDevice.BOND_BONDED) {
-                            addScannedDevice(device, rssi, true);
+                            addScannedDevice(device, rssi, true, null);
                         } else {
-                            addScannedDevice(device, rssi, false);
+                            addScannedDevice(device, rssi, false, null);
                         }
                     }
                 } catch (Exception e) {
@@ -325,14 +325,24 @@ public class MainActivity extends FlutterFragmentActivity {
         }
     };
 
-    private void addScannedDevice(final BluetoothDevice device, final int rssi, final boolean isBonded) {
+    /**
+     * The system only knows the name of a device it has met before, so on the
+     * first pairing it has to come from the advertisement. Null when neither
+     * has it yet: the device is still listed, and updated once it is known.
+     */
+    private static String resolveDeviceName(BluetoothDevice device, String advertisedName) {
+        final String name = device.getName();
+        if (name != null && !name.trim().isEmpty()) return name;
+        return advertisedName != null && !advertisedName.trim().isEmpty() ? advertisedName : null;
+    }
+
+    private void addScannedDevice(final BluetoothDevice device, final int rssi, final boolean isBonded, final String advertisedName) {
         try {
             runOnUiThread(new Runnable() {
                 @Override
                 public void run() {
-                    int count = mDeviceAdapter.getCount();
-                    mDeviceAdapter.addDevice(new ExtendedDevice(device, rssi, isBonded));
-                    if (count != mDeviceAdapter.getCount()) {
+                    final String name = resolveDeviceName(device, advertisedName);
+                    if (mDeviceAdapter.addDevice(new ExtendedDevice(device, rssi, isBonded, name))) {
 
                         ArrayList<ExtendedDevice> listItems = mDeviceAdapter.getList();
                         ArrayList<Map<String, String>> data = new ArrayList<Map<String, String>>();
@@ -342,7 +352,7 @@ public class MainActivity extends FlutterFragmentActivity {
 
                             Map<String, String> map = new HashMap();
                             map.put("address", item.device.getAddress());
-                            map.put("name", item.device.getName());
+                            if (item.name != null) map.put("name", item.name);
                             data.add(map);
 
                         }
@@ -371,9 +381,9 @@ public class MainActivity extends FlutterFragmentActivity {
                         try {
                             if (IBLE_ScannerServiceParser.decodeDeviceAdvData(result.getScanRecord().getBytes())) {
                                 if (result.getDevice().getBondState() == BluetoothDevice.BOND_BONDED) {
-                                    addScannedDevice(result.getDevice(), result.getRssi(), true);
+                                    addScannedDevice(result.getDevice(), result.getRssi(), true, result.getScanRecord().getDeviceName());
                                 } else {
-                                    addScannedDevice(result.getDevice(), result.getRssi(), false);
+                                    addScannedDevice(result.getDevice(), result.getRssi(), false, result.getScanRecord().getDeviceName());
                                 }
                             }
                         } catch (Exception e) {

@@ -245,14 +245,7 @@ class _BenefitConfirmPageState extends State<BenefitConfirmPage> {
                     if (isProcessing['confirmBooking']!) return;
                     setState(() => isProcessing['confirmBooking'] = true);
                     try {
-                      final phoneNumber = AppSettings.userInfo?.phoneNumber ??
-                          phoneController.text;
-                      if (PhoneValidationHelper.isValidPhoneNumber(
-                              phoneNumber) ==
-                          false) {
-                        _showDialogUpdatePhone();
-                        return;
-                      }
+                      if (!await _ensureValidBookingPhone()) return;
                       await _handleCreateBooking();
                     } finally {
                       if (mounted) {
@@ -330,7 +323,7 @@ class _BenefitConfirmPageState extends State<BenefitConfirmPage> {
         symptomAttachments: data?.fileNetworkName ?? []);
 
     final phoneNumber =
-        AppSettings.userInfo?.phoneNumber ?? phoneController.text;
+        requesterPhone; // validated by _ensureValidBookingPhone
 
     final token = await AppSettings.getDocosanToken();
     if (token.isEmpty) {
@@ -1303,14 +1296,21 @@ class _BenefitConfirmPageState extends State<BenefitConfirmPage> {
     );
   }
 
-  void _showDialogUpdatePhone() {
-    PhoneValidationHelper.showBottomSheetUpdatePhone(context).then((phone) {
-      if (phone.isEmpty) return;
+  /// Makes sure the booking carries a valid phone, asking for one when the
+  /// current [requesterPhone] isn't (e.g. a Zalo account whose profile phone
+  /// is the Zalo ID). The entered number is kept on the booking request only;
+  /// the profile is left as is. Returns false when the user closes the sheet.
+  Future<bool> _ensureValidBookingPhone() async {
+    final phone = await PhoneValidationHelper.ensureValidBookingPhone(
+        context, requesterPhone);
+    if (phone == null || !mounted) return false;
+    if (phone != requesterPhone) {
       _cubit.updateCreateDsmesBookingRequestRequesterInfo(
-          name: nameController.text, phone: phone);
+          name: requesterName, phone: phone);
       phoneController.text = phone;
       setState(() => requesterPhone = phone);
-    });
+    }
+    return true;
   }
 
   void _showEditRequesterInformationBottomSheet() {

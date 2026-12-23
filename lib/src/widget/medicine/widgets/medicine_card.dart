@@ -247,7 +247,9 @@ class MedicineCard extends StatelessWidget {
                   .clamp(minScaleFactor: 1.0, maxScaleFactor: 1.3),
             ),
             child: Text(
-              amount.toStringAsFixed(1),
+              amount == amount.roundToDouble()
+                  ? amount.toInt().toString()
+                  : amount.toStringAsFixed(1),
               textAlign: TextAlign.center,
               maxLines: 1,
               overflow: TextOverflow.fade,

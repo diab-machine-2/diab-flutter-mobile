@@ -9,11 +9,14 @@ public class ExtendedDevice {
     public BluetoothDevice device;
     public int rssi;
     public boolean isBonded;
+    /** Null until an advertisement (or the system cache) gives it. */
+    public String name;
 
-    public ExtendedDevice(BluetoothDevice device, int rssi, boolean isBonded) {
+    public ExtendedDevice(BluetoothDevice device, int rssi, boolean isBonded, String name) {
         this.device = device;
         this.rssi = rssi;
         this.isBonded = isBonded;
+        this.name = name;
     }
 
     @Override

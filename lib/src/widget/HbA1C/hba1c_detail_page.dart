@@ -8,6 +8,8 @@ import 'package:medical/src/utils/navigator_name.dart';
 import 'package:medical/src/widget/helper/helper.dart';
 import 'package:medical/src/widget/helper/show_message.dart';
 import 'package:medical/src/widgets/api_error_placeholder.dart';
+import 'package:medical/src/widgets/list_empty_state.dart';
+import 'package:medical/src/widgets/kpi_skeleton.dart';
 
 class HbA1cDetailPage extends StatefulWidget {
   final int? initPeriodFilterType;
@@ -185,7 +187,7 @@ class _HbA1cDetailPageState extends State<HbA1cDetailPage> {
 
   Widget _buildContent(bool isLoading, List<InputHbA1CModel>? model) {
     if (isLoading) {
-      return Center(child: CircularProgressIndicator());
+      return const KpiListSkeleton();
     }
 
     if (model == null || model.isEmpty) {
@@ -381,9 +383,13 @@ class _HbA1cDetailPageState extends State<HbA1cDetailPage> {
     );
   }
 
+  // Was an empty box, so an empty period showed a blank page.
   Widget _buildEmptyState() {
-    return Center(
-      child: SizedBox.expand(),
+    return RefreshIndicator(
+      onRefresh: () async {
+        _loadData();
+      },
+      child: const ListEmptyState(),
     );
   }
 }

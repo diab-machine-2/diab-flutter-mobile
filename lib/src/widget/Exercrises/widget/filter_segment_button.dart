@@ -11,10 +11,15 @@ class FilterSegmentButton extends StatefulWidget {
   final int initialFilterType;
   final Function(int) onFilterChanged;
 
+  /// Period to open on given the saved one; the saved one stays unchanged
+  /// until the user picks another.
+  final int Function(int stored)? openingPeriod;
+
   const FilterSegmentButton({
     Key? key,
     required this.initialFilterType,
     required this.onFilterChanged,
+    this.openingPeriod,
   }) : super(key: key);
 
   @override
@@ -23,6 +28,9 @@ class FilterSegmentButton extends StatefulWidget {
 
 class _FilterSegmentButtonState extends BaseState<FilterSegmentButton> {
   late int _selectedFilterType;
+
+  /// Last known saved period, to tell on return whether it changed meanwhile.
+  int? _storedFilterType;
   // Keep all items in dataFilter including the first one we want to hide
   List<String> dataFilter = [
     R.string.filter_day.tr(args: ['1']),
@@ -52,11 +60,13 @@ class _FilterSegmentButtonState extends BaseState<FilterSegmentButton> {
   _initPeriodFilterType() async {
     final periodFilterTypeStr =
         await AppSettings.getPeriodByScreen(ScreenList.EXERCISE.index);
-    final newFilterType = (int.tryParse(periodFilterTypeStr) ?? 0);
+    final stored = (int.tryParse(periodFilterTypeStr) ?? 0);
+    if (!mounted) return;
 
     // Update the state after the async operation
     setState(() {
-      _selectedFilterType = newFilterType;
+      _storedFilterType = stored;
+      _selectedFilterType = widget.openingPeriod?.call(stored) ?? stored;
     });
   }
 
@@ -74,8 +84,15 @@ class _FilterSegmentButtonState extends BaseState<FilterSegmentButton> {
     // Khi quay lại màn hình này
     print("Screen is refocused via navigation (didPopNext)");
     AppSettings.getPeriodByScreen(ScreenList.EXERCISE.index).then((value) {
-      final newFilterType = (int.tryParse(value) ?? 0);
-      _onValueChanged(newFilterType);
+      if (!mounted) return;
+      final stored = (int.tryParse(value) ?? 0);
+      if (stored != _storedFilterType) {
+        setState(() {
+          _storedFilterType = stored;
+          _selectedFilterType = stored;
+        });
+      }
+      widget.onFilterChanged(_selectedFilterType);
     });
   }
 
@@ -126,7 +143,9 @@ class _FilterSegmentButtonState extends BaseState<FilterSegmentButton> {
   _onValueChanged(int value) async {
     await AppSettings.setHomeFilters(
         ScreenList.EXERCISE.index, dataFilter[value]);
+    if (!mounted) return;
     setState(() {
+      _storedFilterType = value;
       _selectedFilterType = value;
     });
     widget.onFilterChanged(value);

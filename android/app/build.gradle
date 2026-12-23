@@ -131,12 +131,15 @@ android {
        }
         release {
             signingConfig signingConfigs.release
-            minifyEnabled false  // Explicitly set to false to prevent any code removal
-            // shrinkResources true
+            // R8 shrink + obfuscation: required by Google Play "DEX code optimization"
+            // threshold (Obfuscation >= 25%). R8 only processes DEX bytecode — it does not
+            // touch native .so files, so 16KB page-size alignment is unaffected.
+            // Keep rules for reflection/JNI/MethodChannel users live in proguard-rules.pro.
+            minifyEnabled true
             // Note: shrinkResources must be false for Zoom SDK to work properly
             shrinkResources false
-            // Keep ProGuard rules for plugin compatibility even when minifyEnabled is false
-            // Some plugins (like Zoom SDK) require these rules
+            // Non-optimize default file on purpose: obfuscate + shrink, but skip R8's
+            // aggressive optimizations to reduce release-only breakage risk.
             proguardFiles getDefaultProguardFile("proguard-android.txt"), "proguard-rules.pro"
         }
     }

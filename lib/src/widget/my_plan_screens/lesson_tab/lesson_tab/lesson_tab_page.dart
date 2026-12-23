@@ -140,6 +140,18 @@ class _LessonTabPageState extends State<LessonTabPage>
     }
   }
 
+  /// Opens a lesson, then reloads whatever failed to load meanwhile: the
+  /// list only loads once, so a failed first load otherwise stays on
+  /// "couldn't load lessons" after backing out of the lesson.
+  Future<void> _openLesson(BuildContext context, Widget page) async {
+    await NavigationUtil.navigatePage(context, page);
+    _retryFailedSections();
+  }
+
+  void _retryFailedSections() {
+    if (mounted) _cubit.retryFailedSections();
+  }
+
   /// Pushes the pending deep-linked lesson, if any. Returns true when it
   /// navigated.
   bool _checkExistLessonId() {
@@ -148,7 +160,7 @@ class _LessonTabPageState extends State<LessonTabPage>
     Navigator.pushNamed(context, NavigatorName.lesson_detail, arguments: {
       'lessonId': lessonId,
       'lessonType': PlanType.lesson.planTypeIndex,
-    });
+    }).then((_) => _retryFailedSections());
     BranchioLinkConfig.instance.removeLessonId();
     // TabbarV2's own NAVIGATE_TO_LESSON_DETAIL handler only jumps the
     // bottom tab bar to Library when it runs before this page consumes
@@ -479,7 +491,7 @@ class _LessonTabPageState extends State<LessonTabPage>
                                   (lesson.id ?? '') +
                                   ' name=' +
                                   (lesson.name ?? ''));
-                          await NavigationUtil.navigatePage(
+                          await _openLesson(
                             context,
                             LessonDetailPage(
                               lessonType: lesson.type,
@@ -601,7 +613,7 @@ class _LessonTabPageState extends State<LessonTabPage>
                           objectIndex: index,
                           objectTitle: lesson.name,
                         );
-                        await NavigationUtil.navigatePage(
+                        await _openLesson(
                           context,
                           LessonDetailPage(
                             lessonType: lesson.type,
@@ -718,7 +730,7 @@ class _LessonTabPageState extends State<LessonTabPage>
                       objectTitle: lesson.name,
                     );
 
-                    await NavigationUtil.navigatePage(
+                    await _openLesson(
                       context,
                       LessonDetailPage(
                         lessonType: lesson.type,

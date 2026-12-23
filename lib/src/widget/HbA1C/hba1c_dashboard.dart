@@ -18,6 +18,7 @@ import 'package:medical/src/repo/HbA1C/HbA1C_client.dart';
 import 'package:medical/src/utils/app_storages.dart';
 import 'package:medical/src/widget/HbA1C/hba1c_trend_chart.dart';
 import 'package:medical/src/widgets/api_error_placeholder.dart';
+import 'package:medical/src/widgets/kpi_skeleton.dart';
 
 // Re-export HbA1cDataPoint for compatibility
 export 'hba1c_trend_chart.dart' show HbA1cDataPoint;
@@ -769,14 +770,8 @@ class _HbA1cDashboardState extends State<HbA1cDashboard> {
   }
 
   Widget _buildChartContent(HbA1CState state) {
-    // Show loading indicator while fetching data
-    if (state is HbA1CLoading) {
-      return Container(
-        height: 240,
-        child: Center(
-          child: CircularProgressIndicator(),
-        ),
-      );
+    if (state is HbA1CInitial || state is HbA1CLoading) {
+      return const KpiChartSkeleton(height: 240);
     }
 
     // A failed load is not "no data": say why instead.

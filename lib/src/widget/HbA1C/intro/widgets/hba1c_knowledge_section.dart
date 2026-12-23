@@ -11,6 +11,7 @@ import 'package:medical/src/utils/navigation_util.dart';
 import 'package:medical/src/widget/my_plan_screens/lesson_tab/lesson_detail/lesson_detail.dart';
 import 'package:medical/src/widget/helper/http_helper.dart';
 import 'package:medical/src/widgets/network_image_widget.dart';
+import 'package:medical/src/widgets/kpi_skeleton.dart';
 
 class HbA1cKnowledgeSection extends StatefulWidget {
   const HbA1cKnowledgeSection({Key? key}) : super(key: key);
@@ -138,19 +139,8 @@ class _HbA1cKnowledgeSectionState extends State<HbA1cKnowledgeSection> {
             return SizedBox();
           }
 
-          // Loading state - show loading indicator
-          return Container(
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.all(Radius.circular(16)),
-            ),
-            padding: const EdgeInsets.symmetric(vertical: 40),
-            child: Center(
-              child: CircularProgressIndicator(
-                valueColor: AlwaysStoppedAnimation<Color>(R.color.mainColor),
-              ),
-            ),
-          );
+          // Loading state
+          return const KpiLessonSkeleton();
         },
       ),
     );

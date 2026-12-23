@@ -138,20 +138,28 @@ class LessonTabCubit extends Cubit<LessonTabState> {
 
     // Optimistic update across all 3 lesson lists so the UI reflects
     // the new status immediately without waiting for API calls.
-    final int index =
-        lessonsList?.indexWhere((e) => e?.id == lessonId) ?? -1;
-    if (index >= 0) {
-      lessonsList![index]!.percentComplete = percentComplete;
-      lessonsList![index]!.learningStatus = learningStatus;
+    // A lesson already learnt stays learnt: reopening and browsing it can
+    // report a lower percentage, and the server never un-completes it.
+    void apply(LessonSectionListResponseData? lesson) {
+      if (lesson == null || lesson.learningStatus == Const.LESSON_LEARNT) {
+        return;
+      }
+      lesson.percentComplete = percentComplete;
+      lesson.learningStatus = learningStatus;
+    }
+
+    final int index = lessonsList?.indexWhere((e) => e?.id == lessonId) ?? -1;
+    final mainLesson = index >= 0 ? lessonsList![index] : null;
+    if (mainLesson != null &&
+        mainLesson.learningStatus != Const.LESSON_LEARNT) {
+      mainLesson.percentComplete = percentComplete;
+      mainLesson.learningStatus = learningStatus;
     }
 
     // Update "For You" list.
     if (forYouLessons != null) {
       for (final lesson in forYouLessons!) {
-        if (lesson?.id == lessonId) {
-          lesson?.percentComplete = percentComplete;
-          lesson?.learningStatus = learningStatus;
-        }
+        if (lesson?.id == lessonId) apply(lesson);
       }
     }
 
@@ -161,10 +169,7 @@ class LessonTabCubit extends Cubit<LessonTabState> {
       ..._recommendationByType.values,
     }) {
       for (final lesson in list ?? const <LessonSectionListResponseData?>[]) {
-        if (lesson?.id == lessonId) {
-          lesson?.percentComplete = percentComplete;
-          lesson?.learningStatus = learningStatus;
-        }
+        if (lesson?.id == lessonId) apply(lesson);
       }
     }
 
@@ -334,7 +339,8 @@ class LessonTabCubit extends Cubit<LessonTabState> {
   /// request answers. Re-requesting the current chip (refreshes) keeps its
   /// rows on screen. A failure with nothing to show becomes an inline retry
   /// rather than a toast; a failed refresh keeps the rows it had.
-  Future<void> getRecommendationLessons({int? type, bool emitState = true}) async {
+  Future<void> getRecommendationLessons(
+      {int? type, bool emitState = true}) async {
     final int requestType = type ?? recommendationType;
     if (requestType != recommendationType) {
       // Another chip's rows must never sit under the newly selected chip.
@@ -461,5 +467,33 @@ class LessonTabCubit extends Cubit<LessonTabState> {
     ]);
     emit(const LessonTabSuccess());
     emit(const LessonTabInitial());
+  }
+
+  /// Re-requests only the sections whose last load failed and show nothing,
+  /// e.g. when the user comes back from a lesson that was opened while the
+  /// first load was still running (deep link / notification). Sections that
+  /// show data or are still loading are left alone, so this is free when
+  /// everything loaded.
+  Future<void> retryFailedSections() async {
+    if (isClosed) return;
+    final bool retryLessons = lessonsLoadFailed && !isLessonsLoading;
+    final bool retryForYou = forYouLessons == null && !isForYouLoading;
+    final bool retryRecommendation =
+        hasRecommendationError && !isRecommendationLoading;
+    if (!retryLessons && !retryForYou && !retryRecommendation) return;
+
+    if (retryLessons) {
+      // Skeleton instead of the "couldn't load" message while retrying.
+      lessonsLoadFailed = false;
+      isLessonsLoading = true;
+      emit(const LessonTabSuccess());
+      emit(const LessonTabInitial());
+    }
+    await Future.wait([
+      if (retryLessons) getInitData(isRefresh: true),
+      if (retryForYou) getForYouLessons(),
+      if (retryRecommendation)
+        getRecommendationLessons(type: recommendationType),
+    ]);
   }
 }

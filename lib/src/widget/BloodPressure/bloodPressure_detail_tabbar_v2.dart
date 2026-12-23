@@ -5,6 +5,7 @@ import 'package:flutter_observer/Observer.dart';
 import 'package:medical/res/R.dart';
 import 'package:medical/src/app_setting/app_setting.dart';
 import 'package:medical/src/app_setting/firebase_tracking/activity_list_tracking.dart';
+import 'package:medical/src/modal/home/last_reading.dart';
 import 'package:medical/src/model/ai_recommendation_result.dart';
 import 'package:medical/src/repo/blood_pressure/bloodPressure_client.dart';
 import 'package:medical/src/utils/navigation_util.dart';
@@ -23,6 +24,11 @@ import 'widget/bloodPressure_chart.dart';
 import 'widget/bloodpressure_distribution_chart_v2.dart';
 
 class BloodPressureDetailTabbarController extends StatefulWidget {
+  BloodPressureDetailTabbarController({this.lastReading});
+
+  /// The reading Home shows, when opened from its KPI card.
+  final LastReading? lastReading;
+
   @override
   _BloodPressureDetailTabbarControllerState createState() =>
       _BloodPressureDetailTabbarControllerState();
@@ -54,9 +60,15 @@ class _BloodPressureDetailTabbarControllerState
 
   BloodPressureRangeType _rangeType = BloodPressureRangeType.normal;
 
+  /// Home's value; dropped once data changes here, as it may be outdated.
+  LastReading? _lastReading;
+
   @override
   void initState() {
     super.initState();
+    _lastReading = widget.lastReading;
+    _periodFilterType =
+        _lastReading?.periodFrom(_periodFilterType) ?? _periodFilterType;
     // _tabController = new TabController(vsync: this, length: 2);
     Observable.instance.addObserver(this);
     _loadDetailViewedState();
@@ -92,6 +104,7 @@ class _BloodPressureDetailTabbarControllerState
   void update(
       Observable observable, String? notifyName, Map<dynamic, dynamic>? map) {
     if (notifyName == 'BloodPressure_change_data') {
+      setState(() => _lastReading = null);
       bool isForce = map?['isNew'] == true;
       _reload(isForce);
     }
@@ -396,6 +409,8 @@ class _BloodPressureDetailTabbarControllerState
     return BloodPressureChart(
       key: _bloodPressureTrendKey,
       initPeriodFilterType: _periodFilterType,
+      lastReading: _lastReading,
+      openIntroWhenNoData: widget.lastReading == null,
       bloodPressureChartCallback: (rangeType) {
         if (!mounted) return;
         if (rangeType == _rangeType) return;

@@ -118,6 +118,15 @@ void main() {
           isFalse);
     });
 
+    test('"Xem tất cả" shows exactly the configured list', () {
+      // Grid tiles missing from "all" are not added to it.
+      final custom = HomeDailyCareConfig.parse(
+          '{"grid_no_bundle":["kham-tai-phong-kham","kham-tu-xa","mua-thuoc"],'
+          '"all":["lich-nhac-nho","mua-thuoc"]}');
+      expect(custom.allFor(const HomeViewFlags()),
+          [HomeDailyCareSlug.reminder, HomeDailyCareSlug.buyMedicine]);
+    });
+
     test('Tư vấn sống khỏe / Mời bạn bè: hidden by default, shown when listed',
         () {
       const flags = HomeViewFlags(hasBundle: true, hasKpi: true);

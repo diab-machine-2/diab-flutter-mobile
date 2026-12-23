@@ -13,6 +13,7 @@ import 'package:medical/src/widget/helper/helper.dart';
 import 'daily_nutrition/daily_nutrition.dart';
 import 'daily_nutrition/update_meal_page_ai.dart';
 import 'package:medical/src/widgets/api_error_placeholder.dart';
+import 'package:medical/src/widgets/kpi_skeleton.dart';
 
 class FoodDetailController extends StatefulWidget {
   final int? periodFilterType;
@@ -113,7 +114,7 @@ class FoodDetailControllerState extends State<FoodDetailController>
               child: Scaffold(
                 backgroundColor: R.color.backgroundColorNew,
                 body: model == null
-                    ? Center(child: CircularProgressIndicator())
+                    ? const KpiListSkeleton()
                     : model.isEmpty
                         ? _buildEmptyState()
                         : LoadMore(

@@ -84,14 +84,21 @@ class _HomeHeaderState extends State<HomeHeader>
   Future<void> initData() async {
     user = AppSettings.userInfo;
     await loadNotification();
+    if (!mounted) return;
     final String? meetingId = BranchioLinkConfig.instance.meetingId;
     if (widget.sharedCode?.isNotEmpty == true && meetingId == null) {
       ShareProfilePopup.instance.onHasSharedCode(
           context: context, code: widget.sharedCode.toString());
     }
     if (AppSettings.isGetUser == false) {
-      user = await UserClient().fetchUser(skipNotifiUI: true);
-      if (mounted) setState(() {});
+      try {
+        final fetched = await UserClient().fetchUser(skipNotifiUI: true);
+        if (!mounted) return;
+        setState(() => user = fetched);
+      } catch (e, s) {
+        // Keep the cached AppSettings.userInfo; the next refresh retries.
+        TrackingManager.recordError(e, s);
+      }
     }
   }
 
