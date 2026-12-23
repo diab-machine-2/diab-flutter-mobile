@@ -16,6 +16,7 @@ import 'package:medical/src/widget/helper/helper.dart';
 import 'package:visibility_detector/visibility_detector.dart';
 import 'package:medical/src/widgets/api_error_placeholder.dart';
 import 'package:medical/src/widgets/last_reading_label.dart';
+import 'package:medical/src/widgets/kpi_skeleton.dart';
 
 class FoodCalorieTrendChart extends StatefulWidget {
   FoodCalorieTrendChart({
@@ -209,14 +210,12 @@ class FoodCalorieTrendChartState extends State<FoodCalorieTrendChart>
           });
           // [trends] is only filled after this frame: don't flash "no data".
           if (newTrends.isNotEmpty && trends.isEmpty) {
-            return const SizedBox(
-                height: 300, child: Center(child: CircularProgressIndicator()));
+            return const KpiChartSkeleton(height: 300);
           }
         }
 
         if (state is FoodLoading || state is FoodInitial) {
-          return Container(
-              height: 300, child: Center(child: CircularProgressIndicator()));
+          return const KpiChartSkeleton(height: 300);
         }
 
         if (state is! FoodNutritionOverviewLoaded &&

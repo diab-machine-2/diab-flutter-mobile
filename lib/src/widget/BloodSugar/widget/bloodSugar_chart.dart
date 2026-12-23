@@ -27,6 +27,7 @@ import 'package:visibility_detector/visibility_detector.dart';
 
 import 'ai_loading_text_widget.dart';
 import 'aihelp_butotn.dart';
+import 'package:medical/src/widgets/kpi_skeleton.dart';
 
 typedef BloodSugarChartCallback = void Function(
     BloodSugarRangeType? rangeType, AiRecommendationResult? aiSuggestion);
@@ -299,8 +300,7 @@ class BloodSugarChartState extends State<BloodSugarChart>
               }
               return ApiErrorPlaceholder(message: state.message, height: 450);
             }
-            return Container(
-                height: 450, child: Center(child: CircularProgressIndicator()));
+            return const KpiChartSkeleton(height: 240);
           }
 
           return VisibilityDetector(

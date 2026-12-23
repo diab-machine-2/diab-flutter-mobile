@@ -17,6 +17,7 @@ import 'package:visibility_detector/visibility_detector.dart';
 import 'package:medical/src/modal/home/last_reading.dart';
 import 'package:medical/src/widgets/api_error_placeholder.dart';
 import 'package:medical/src/widgets/last_reading_label.dart';
+import 'package:medical/src/widgets/kpi_skeleton.dart';
 
 class ExercrisesTrendTimeChart extends StatefulWidget {
   const ExercrisesTrendTimeChart({
@@ -188,8 +189,7 @@ class ExercrisesTrendTimeChartState extends State<ExercrisesTrendTimeChart>
             if (state is ExercrisesError) {
               return ApiErrorPlaceholder(message: state.message, height: 450);
             }
-            return Container(
-                height: 450, child: Center(child: CircularProgressIndicator()));
+            return const KpiChartSkeleton(height: 240);
           }
 
           if (isEmpty) {

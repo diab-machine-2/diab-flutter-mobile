@@ -4,20 +4,25 @@ import 'dart:io';
 
 /// Answers every request made through `dart:io` (so also Dio) with 200 and
 /// the JSON [respond] returns for its URL. Run the pump and the waits inside
-/// `runAsync` within this zone.
+/// `runAsync` within this zone. With [gate], answers wait until it completes.
 Future<T> withFakeHttp<T>(
   Object? Function(Uri uri) respond,
-  Future<T> Function() body,
-) =>
-    HttpOverrides.runZoned(body, createHttpClient: (_) => _Client(respond));
+  Future<T> Function() body, {
+  Future<void>? gate,
+}) =>
+    HttpOverrides.runZoned(body,
+        createHttpClient: (_) => _Client(respond, gate));
 
 class _Client implements HttpClient {
-  _Client(this.respond);
+  _Client(this.respond, this.gate);
   final Object? Function(Uri uri) respond;
+  final Future<void>? gate;
 
   @override
-  Future<HttpClientRequest> openUrl(String method, Uri url) async =>
-      _Request(respond(url));
+  Future<HttpClientRequest> openUrl(String method, Uri url) async {
+    await gate;
+    return _Request(respond(url));
+  }
 
   @override
   dynamic noSuchMethod(Invocation invocation) => null;

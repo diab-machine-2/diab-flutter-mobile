@@ -18,6 +18,7 @@ import 'package:medical/src/widgets/empty_data_box.dart';
 import 'package:medical/src/widgets/last_reading_label.dart';
 import 'package:visibility_detector/visibility_detector.dart';
 import 'package:medical/src/widgets/api_error_placeholder.dart';
+import 'package:medical/src/widgets/kpi_skeleton.dart';
 
 typedef BloodPressureChartCallback = void Function(
     BloodPressureRangeType rangeType);
@@ -822,12 +823,7 @@ class BloodPressureChartState extends State<BloodPressureChart>
           }
 
           if (model == null) {
-            return Container(
-              height: 240,
-              child: Center(
-                child: CircularProgressIndicator(),
-              ),
-            );
+            return const KpiChartSkeleton(height: 240);
           }
 
           return VisibilityDetector(

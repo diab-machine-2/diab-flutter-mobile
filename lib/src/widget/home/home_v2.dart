@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:developer';
 
-import 'package:bot_toast/bot_toast.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_observer/Observable.dart';
@@ -64,6 +63,7 @@ import 'package:medical/src/widget/home/home_daily_care.dart';
 import 'package:medical/src/modal/learning/learning_post_model.dart';
 import 'package:medical/src/widget/home/home_remote_config.dart';
 import 'package:medical/src/app_setting/firebase_remote_config.dart';
+import 'package:medical/src/widget/Food/nutrition_opening_page.dart';
 
 class HomeController extends StatefulWidget {
   const HomeController({super.key, this.sharedCode});
@@ -973,7 +973,7 @@ class _HomeControllerState extends State<HomeController>
                                         routeName ==
                                             NavigatorName
                                                 .nutrient_intro_1st_page) {
-                                      await _openNutrition(args);
+                                      _openNutrition(args);
                                       return;
                                     }
                                     // case input exercise
@@ -1555,23 +1555,16 @@ class _HomeControllerState extends State<HomeController>
     }
   }
 
-  bool _isOpeningNutrition = false;
-
-  /// Opens the nutrition dashboard or intro directly. Only a KPI showing "--"
-  /// needs a request first, behind a loading overlay (`NutritionEntry`).
-  Future<void> _openNutrition(Map<String, dynamic>? args) async {
-    if (_isOpeningNutrition) return;
-    _isOpeningNutrition = true;
-    final needsCheck = !NutritionEntry.isKnown(args);
-    if (needsCheck) BotToast.showLoading();
-    final NutritionEntry entry;
-    try {
-      entry = await NutritionEntry.resolve(args);
-    } finally {
-      if (needsCheck) BotToast.closeAllLoading();
-      _isOpeningNutrition = false;
+  /// Opens the nutrition dashboard. Only a KPI showing "--" needs a request
+  /// first to choose between dashboard and intro ([NutritionOpeningPage]).
+  void _openNutrition(Map<String, dynamic>? args) {
+    if (NutritionEntry.isKnown(args)) {
+      Navigator.pushNamed(context, NavigatorName.detail_food, arguments: args);
+      return;
     }
-    if (!mounted) return;
-    Navigator.pushNamed(context, entry.route, arguments: entry.args);
+    Navigator.push(
+        context,
+        MaterialPageRoute(
+            builder: (_) => NutritionOpeningPage(kpiArgs: args)));
   }
 }

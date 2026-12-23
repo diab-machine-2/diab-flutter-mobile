@@ -30,6 +30,7 @@ import 'package:medical/src/widget/my_plan_screens/lesson_tab/lesson_detail/less
 import 'package:medical/src/widget/nipro/health_app/widgets/request_health_connect.dart';
 import 'package:medical/src/widget/profile/user_info.dart';
 import 'package:medical/src/widgets/button/primary_rounded_button.dart';
+import 'package:medical/src/widgets/kpi_skeleton.dart';
 
 // import 'widgets/bloodpresure_lesson_section.dart';
 
@@ -60,6 +61,12 @@ class BmiOnBoardingPage extends StatefulWidget {
 class _BmiOnBoardingPageState extends State<BmiOnBoardingPage> {
   final List<BloodPressureLesson> _pinedLessons = [];
   late BmiBloc _bmiBloc;
+
+  /// First load only: a skeleton instead of a loading overlay. Later reloads
+  /// (after saving a weight) keep the overlay over the current content.
+  bool _statisticalLoaded = false;
+  bool _recordsLoaded = false;
+  bool _isFirstLoad = true;
 
   @override
   void initState() {
@@ -124,44 +131,52 @@ class _BmiOnBoardingPageState extends State<BmiOnBoardingPage> {
             body: SingleChildScrollView(
               child: Column(
                 children: [
-                  AnimatedSwitcher(
-                    duration: const Duration(milliseconds: 1000),
-                    child: !_bmiBloc.hasStatisticalData
-                        ? Column(
-                            children: [
-                              const SizedBox(height: 24),
-                              const BmiOnBoardingIntroducingSession(),
-                              const SizedBox(height: 12),
-                              const BmiInstructionSession(),
-                              const SizedBox(height: 12),
-                            ],
-                          )
-                        : Column(
-                            children: [
-                              BmiOnBoardingChartSession(
-                                  lastReading: widget.lastReading),
-                              const SizedBox(height: 12),
-                              const BmiOnboardingAvarageBmiSession(),
-                              const SizedBox(height: 12),
-                              Padding(
-                                padding:
-                                    const EdgeInsets.symmetric(horizontal: 12),
-                                child: Row(
-                                  children: [
-                                    const Expanded(
-                                        child:
-                                            BmiOnboardingCurrentHeightWidget()),
-                                    const SizedBox(
-                                      width: 12,
-                                    ),
-                                    const Expanded(
-                                        child: BmiOnboardingWeightGoalWidget()),
-                                  ],
+                  if (_isFirstLoad) const KpiDashboardSkeleton(),
+                  // Built while hidden so its sections get every state.
+                  Offstage(
+                    offstage: _isFirstLoad,
+                    child: AnimatedSwitcher(
+                      // No cross-fade from the intro under the skeleton.
+                      duration: _isFirstLoad
+                          ? Duration.zero
+                          : const Duration(milliseconds: 1000),
+                      child: !_bmiBloc.hasStatisticalData
+                          ? Column(
+                              children: [
+                                const SizedBox(height: 24),
+                                const BmiOnBoardingIntroducingSession(),
+                                const SizedBox(height: 12),
+                                const BmiInstructionSession(),
+                                const SizedBox(height: 12),
+                              ],
+                            )
+                          : Column(
+                              children: [
+                                BmiOnBoardingChartSession(
+                                    lastReading: widget.lastReading),
+                                const SizedBox(height: 12),
+                                const BmiOnboardingAvarageBmiSession(),
+                                const SizedBox(height: 12),
+                                Padding(
+                                  padding:
+                                      const EdgeInsets.symmetric(horizontal: 12),
+                                  child: Row(
+                                    children: [
+                                      const Expanded(
+                                          child:
+                                              BmiOnboardingCurrentHeightWidget()),
+                                      const SizedBox(
+                                        width: 12,
+                                      ),
+                                      const Expanded(
+                                          child: BmiOnboardingWeightGoalWidget()),
+                                    ],
+                                  ),
                                 ),
-                              ),
-                              const SizedBox(height: 12),
-                            ],
-                          ),
+                                const SizedBox(height: 12),
+                              ],
+                            ),
+                    ),
                   ),
 
                   // _buildPinnedLessonsSection()
@@ -176,8 +191,24 @@ class _BmiOnBoardingPageState extends State<BmiOnBoardingPage> {
         });
   }
 
+  void _handleFirstLoad(BmiState state) {
+    if (!_isFirstLoad) return;
+    if (state is BmiGetWeightStatisticalState && !state.data.isLoading) {
+      _statisticalLoaded = true;
+    } else if (state is BmiGetWeightIndexListState && !state.data.isLoading) {
+      _recordsLoaded = true;
+    }
+    if (!_statisticalLoaded || !_recordsLoaded) return;
+    // A frame later, so the content below has switched before it is shown.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) setState(() => _isFirstLoad = false);
+    });
+  }
+
   void _handleListener(BuildContext context, BmiState state) {
+    _handleFirstLoad(state);
     if (state is BmiGetWeightStatisticalState) {
+      if (_isFirstLoad) return;
       if (state.data.isLoading) {
         BotToast.showLoading();
       } else {

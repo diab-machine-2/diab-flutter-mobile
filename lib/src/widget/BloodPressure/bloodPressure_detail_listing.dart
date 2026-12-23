@@ -16,6 +16,7 @@ import 'package:scrollable_positioned_list/scrollable_positioned_list.dart';
 import 'widget/horizontal_selector.dart';
 import 'package:medical/src/widgets/api_error_placeholder.dart';
 import 'package:medical/src/widgets/list_empty_state.dart';
+import 'package:medical/src/widgets/kpi_skeleton.dart';
 
 class BloodPressureDetailListingController extends StatefulWidget {
   BloodPressureDetailListingController({
@@ -213,7 +214,7 @@ class BloodPressureDetailListingControllerState
               return ApiErrorPlaceholder(message: state.message);
             }
             if (state is BloodPressureLoading) {
-              return Center(child: CircularProgressIndicator());
+              return const KpiListSkeleton();
             }
             if (state is BloodPressureDataLoaded) {
               model = state.bloodPressureModel;
@@ -249,7 +250,7 @@ class BloodPressureDetailListingControllerState
               child: Scaffold(
                 backgroundColor: Colors.transparent,
                 body: model == null
-                    ? Center(child: CircularProgressIndicator())
+                    ? const KpiListSkeleton()
                     // An empty period used to show a blank page.
                     : model.isEmpty
                         ? const ListEmptyState()

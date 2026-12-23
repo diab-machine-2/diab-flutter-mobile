@@ -13,6 +13,7 @@ import 'package:medical/src/widgets/gap_widget.dart';
 import 'package:scrollable_positioned_list/scrollable_positioned_list.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:medical/src/widgets/api_error_placeholder.dart';
+import 'package:medical/src/widgets/kpi_skeleton.dart';
 
 class BloodSugarDetailController extends StatefulWidget {
   BloodSugarDetailController(
@@ -181,7 +182,7 @@ class BloodSugarDetailControllerState
                     return ApiErrorPlaceholder(message: state.message);
                   }
                   if (state is GlucoseLoading) {
-                    return Center(child: CircularProgressIndicator());
+                    return const KpiListSkeleton();
                   }
                   if (state is GlucoseAlllLoaded) {
                     model = state.inputGlucoseModel;
@@ -221,7 +222,7 @@ class BloodSugarDetailControllerState
                   return RefreshIndicator(
                     onRefresh: _refresh,
                     child: model == null
-                        ? Center(child: CircularProgressIndicator())
+                        ? const KpiListSkeleton()
                         : model.isEmpty
                             ? _buildEmptyState()
                             : Container(

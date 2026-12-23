@@ -14,6 +14,7 @@ import 'package:medical/src/widget/Bmi/views/bmi_statistical_data/widgets/bmi_st
 import 'package:medical/src/utils/api_error.dart';
 import 'package:medical/src/widgets/api_error_placeholder.dart';
 import 'package:medical/src/widgets/list_empty_state.dart';
+import 'package:medical/src/widgets/kpi_skeleton.dart';
 
 class BmiStatisticalDataPage extends StatefulWidget {
   const BmiStatisticalDataPage({super.key});
@@ -130,7 +131,7 @@ class _HistoricalWeightListView extends StatelessWidget {
           // First load and empty results used to show a blank page.
           if (groupedData.isEmpty) {
             if (state is! BmiGetWeightIndexListState || state.data.isLoading) {
-              return const Center(child: CircularProgressIndicator());
+              return const KpiListSkeleton();
             }
             return const ListEmptyState();
           }
