@@ -4,10 +4,12 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:bot_toast/bot_toast.dart';
+import 'package:easy_localization/easy_localization.dart';
 import 'package:equatable/equatable.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:medical/res/R.dart';
 import 'package:medical/src/app.dart';
 import 'package:medical/src/app_setting/app_setting.dart';
 import 'package:medical/src/bloc/nipro/model/glucose_data.dart';
@@ -160,7 +162,14 @@ class NiproBloc extends Bloc<NiproEvent, NiproState> {
       final mapData = result['data'];
       List<Map<String, String>> data = [];
       if (mapData != null && mapData is List) {
-        data = mapData.map((e) => Map<String, String>.from(e)).toList();
+        // Skip null values: one of them used to throw and lose the whole event.
+        data = mapData
+            .map((e) => <String, String>{
+                  for (final entry in (e as Map).entries)
+                    if (entry.value != null)
+                      entry.key.toString(): entry.value.toString(),
+                })
+            .toList();
       }
 
       switch (event) {
@@ -188,15 +197,21 @@ class NiproBloc extends Bloc<NiproEvent, NiproState> {
             return;
           }
           // parse to NiproDevice
-          for (int i = 0; i < data.length; i++) {
-            if (_devices.indexWhere(
-                    (element) => element.address == data[i]['address']) ==
-                -1) {
-              _devices.add(NiproDevice(
-                address: data[i]['address']!,
-                name: data[i]['name']!,
-                saved: false,
-              ));
+          for (final item in data) {
+            final address = item['address'];
+            if (address == null) continue;
+            final name = item['name'];
+            final device = NiproDevice(
+              address: address,
+              // Not advertised yet; replaced below once it is.
+              name: name ?? R.string.unnamed_glucose_meter.tr(),
+              saved: false,
+            );
+            final index = _devices.indexWhere((e) => e.address == address);
+            if (index == -1) {
+              _devices.add(device);
+            } else if (name != null && !_devices[index].saved) {
+              _devices[index] = device;
             }
           }
           // emit event
@@ -349,6 +364,8 @@ class NiproBloc extends Bloc<NiproEvent, NiproState> {
       backgroundColor: Colors.white,
       context: context,
       isScrollControlled: true,
+      // Keep the title clear of the status bar / notch.
+      useSafeArea: true,
       builder: (context) => ListData(glucoseData: glucoseData),
     );
   }

@@ -219,7 +219,9 @@ private let kSDKCompletedNotification = "SDK_COMPLETED"
         iBTManager.shared.startScanDevice()
     }
     private func stopScan() {
-       // iBTManager.shared.stopScan();
+        // Only the radio scan. iBTManager.stopScan() would also cancel the
+        // connection timeout, and Dart calls this right after "connect".
+        iBTManager.shared.currManager?.stopScan()
     }
     
     private func connect(deviceID: String) {
