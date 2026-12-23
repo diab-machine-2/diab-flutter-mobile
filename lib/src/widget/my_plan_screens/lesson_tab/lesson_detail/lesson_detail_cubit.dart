@@ -19,7 +19,7 @@ import 'package:medical/src/widget/my_plan_screens/activity_tab/activity_tab/mod
 import 'lesson_detail_state.dart';
 import 'models/audio_manager.dart';
 import 'models/section_status_data.dart';
-import 'models/video_manager.dart';
+import 'models/lesson_video_handle.dart';
 
 class LessonDetailCubit extends Cubit<LessonDetailState> {
   LessonDetailCubit(this.repository) : super(const LessonDetailInitial());
@@ -34,7 +34,7 @@ class LessonDetailCubit extends Cubit<LessonDetailState> {
   LessonSectionListResponseDataLessonReviews? review;
   bool? isEnabledRating;
   int currentSection = 0;
-  VideoManager? videoManager;
+  LessonVideoHandle? videoManager;
   AudioManager? audioManager;
   SectionStatusData? sectionStatus;
   String? featureImage;
@@ -44,6 +44,11 @@ class LessonDetailCubit extends Cubit<LessonDetailState> {
   bool isQuizLesson = false;
 
   bool alreadyDoneLesson = true;
+
+  /// The lesson loaded and every section was already complete. Not true for
+  /// a failed load or a quiz-only lesson: both leave sectionList empty, and
+  /// alreadyDoneLesson defaults to true.
+  bool get _completedOnOpen => alreadyDoneLesson && sectionList.isNotEmpty;
 
   LessonSectionItem? get currentSectionDetail =>
       sectionList.isEmpty ? null : sectionList[currentSection];
@@ -105,7 +110,12 @@ class LessonDetailCubit extends Cubit<LessonDetailState> {
     }
 
     currentSection = newSection;
-    percentComplete = ((currentSection + 1) / sectionList.length).round() * 100;
+    // A finished lesson stays at 100 while browsing its sections. (The
+    // rounding below is wrong for lessons in progress, but fixing it changes
+    // completePercent sent to the server; that waits for the backend.)
+    percentComplete = _completedOnOpen
+        ? 100
+        : ((currentSection + 1) / sectionList.length).round() * 100;
 
     // Clear the video manager reference - the VideoWidget will create a new one
     // This prevents race conditions where the widget disposes the manager while we're trying to refresh it
@@ -183,6 +193,10 @@ class LessonDetailCubit extends Cubit<LessonDetailState> {
         break;
       }
     }
+    // Every section already done: the loop above never sets a value, and the
+    // default 0 reached the lesson list through onComplete (watching half a
+    // video), which then showed a finished lesson as "not learnt".
+    if (_completedOnOpen) percentComplete = 100;
 
     sectionStatus = SectionStatusData(
       hasVideo: currentSectionDetail?.videoAddressLink?.isNotEmpty == true,
@@ -210,6 +224,10 @@ class LessonDetailCubit extends Cubit<LessonDetailState> {
   }
 
   Future<void> checkSectionComplete() async {
+    // No section loaded (e.g. ListLessonSection failed / timed out): an empty
+    // SectionStatusData looks "completed", which would post a completion with
+    // a null section id.
+    if (currentSectionDetail == null) return;
     if (!isQuizLesson &&
         sectionStatus?.isSectionCompleted == true &&
         currentSectionDetail?.isComplete != true &&
@@ -219,7 +237,7 @@ class LessonDetailCubit extends Cubit<LessonDetailState> {
     }
   }
 
-  void setVideoManager(VideoManager manager) {
+  void setVideoManager(LessonVideoHandle manager) {
     videoManager = manager;
   }
 

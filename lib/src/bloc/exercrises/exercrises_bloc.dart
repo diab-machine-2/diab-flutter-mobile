@@ -298,13 +298,18 @@ class ExercrisesBloc extends Bloc<ExercrisesEvent, ExercrisesState> {
     }
   }
 
+  /// The period the screen asks for; the saved one when it has none yet.
+  Future<String> _periodOrStored(String? period) async =>
+      (int.tryParse(period ?? '') ?? 0) > 0
+          ? period!
+          : await AppSettings.getPeriodByScreen(ScreenList.EXERCISE.index);
+
   Stream<ExercrisesState> fetchTimeTrend(
     String? currentDateTime,
     String? periodFilterType,
   ) async* {
     try {
-      periodFilterType =
-          await AppSettings.getPeriodByScreen(ScreenList.EXERCISE.index);
+      periodFilterType = await _periodOrStored(periodFilterType);
       final client = ExercrisesClient();
       yield ExercrisesLoading();
       var model = await client.fetchExercriseTimeTrend(
@@ -325,8 +330,7 @@ class ExercrisesBloc extends Bloc<ExercrisesEvent, ExercrisesState> {
     String? periodFilterType,
   ) async* {
     try {
-      periodFilterType =
-          await AppSettings.getPeriodByScreen(ScreenList.EXERCISE.index);
+      periodFilterType = await _periodOrStored(periodFilterType);
       final client = ExercrisesClient();
       yield ExercrisesLoading();
       var model = await client.fetchExercriseCaloTrend(

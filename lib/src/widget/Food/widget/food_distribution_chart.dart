@@ -11,6 +11,7 @@ import 'package:medical/src/widget/Food/food_detail_tabbar.dart';
 import 'package:medical/src/widget/helper/helper.dart';
 import 'package:medical/src/widget/helper/show_message.dart';
 import 'package:medical/src/widgets/empty_data_box.dart';
+import 'package:medical/src/widgets/kpi_skeleton.dart';
 
 class FoodDistributionChart extends StatefulWidget {
   FoodDistributionChart({Key? key}) : super(key: key);
@@ -61,8 +62,7 @@ class FoodDistributionChartState extends State<FoodDistributionChart>
         }
       }
       return model == null
-          ? Container(
-              height: 491.5, child: Center(child: CircularProgressIndicator()))
+          ? const KpiRowsSkeleton(height: 491.5)
           : Padding(
               padding:
                   EdgeInsets.only(bottom: 16, left: 16, right: 16, top: 16),

@@ -5,33 +5,6 @@ import 'package:medical/src/widgets/shimmer_box.dart';
 /// Shimmer placeholders for the Library tab, sized like the real sections
 /// so content replaces them without a layout jump.
 
-/// Owns the repeating animation shared by every [ShimmerBox] below it.
-class _Shimmer extends StatefulWidget {
-  const _Shimmer({required this.builder});
-
-  final Widget Function(Animation<double> animation) builder;
-
-  @override
-  State<_Shimmer> createState() => _ShimmerState();
-}
-
-class _ShimmerState extends State<_Shimmer>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _controller = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 1200),
-  )..repeat();
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => widget.builder(_controller);
-}
-
 /// Horizontal row of lesson cards (260 × 262), as in "Dành cho bạn" and the
 /// module sections. [withHeader] adds the section title bar.
 class LessonCardRowSkeleton extends StatelessWidget {
@@ -41,7 +14,7 @@ class LessonCardRowSkeleton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return _Shimmer(
+    return ShimmerBuilder(
       builder: (animation) => Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -106,7 +79,7 @@ class LessonRecommendationSkeleton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return _Shimmer(
+    return ShimmerBuilder(
       builder: (animation) => Column(
         children: [
           for (var i = 0; i < rows; i++)

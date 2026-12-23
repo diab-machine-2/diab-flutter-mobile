@@ -152,9 +152,12 @@ class TrackingManager {
         return true;
       }
 
-      // For other errors, treat as fatal
+      // Other uncaught async errors. Returning true below means the app keeps
+      // running, so the user did not see a crash: record them as non-fatal
+      // (like FlutterError.onError). Reporting them as fatal counted every
+      // one as a crashed session in Crashlytics.
       try {
-        FirebaseCrashlytics.instance.recordError(error, stack, fatal: true);
+        FirebaseCrashlytics.instance.recordError(error, stack, fatal: false);
       } catch (e, s) {
         debugPrint(
             'TrackingManager.initializeFlutterFire recordError failed: $e');

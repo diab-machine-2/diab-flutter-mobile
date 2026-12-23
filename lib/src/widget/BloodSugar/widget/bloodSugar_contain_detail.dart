@@ -14,6 +14,7 @@ import 'package:medical/src/widget/helper/helper.dart';
 import 'package:medical/src/widgets/api_error_placeholder.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:medical/src/widgets/empty_data_box.dart';
+import 'package:medical/src/widgets/kpi_skeleton.dart';
 
 class BloodSugarDetail extends StatefulWidget {
   BloodSugarDetail({
@@ -81,9 +82,6 @@ class BloodSugarDetailState extends State<BloodSugarDetail>
           // in place instead, like the trend chart above it.
           if (state is GlucoseError) {
             return ApiErrorPlaceholder(message: state.message, height: 160);
-          }
-          if (state is GlucoseLoading) {
-            return SizedBox();
           }
           if (state is GlucoseDistributionLoaded) {
             model = state.listDistribution;
@@ -300,7 +298,7 @@ class BloodSugarDetailState extends State<BloodSugarDetail>
               ),
             );
           }
-          return Center(child: CircularProgressIndicator());
+          return const KpiRowsSkeleton(height: 240);
         }));
   }
 

@@ -427,7 +427,11 @@ class _ExerciseTabPageState extends State<ExerciseTabPage>
                     exerciseData: exerciseItem,
                   ),
                 );
-                _controller.requestRefresh();
+                // Back from the detail page: this page may be gone, and
+                // requestRefresh() needs the refresher's scroll position.
+                if (mounted && _controller.position != null) {
+                  _controller.requestRefresh();
+                }
               },
               child: Container(
                 padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 8),

@@ -5,16 +5,15 @@ import 'package:flutter_observer/Observer.dart';
 import 'package:medical/res/R.dart';
 import 'package:medical/src/app_setting/firebase_tracking/kpi_nutrition_tracking.dart';
 import 'package:medical/src/modal/HbA1C/short_gui.dart';
-import 'package:medical/src/repo/HbA1C/HbA1C_client.dart';
+import 'package:medical/src/modal/home/last_reading.dart';
 import 'package:medical/src/utils/navigator_name.dart';
 import 'package:medical/src/widget/Food/nutrition_guide_page.dart';
 import 'package:medical/src/widget/Food/food_detail.dart';
+import 'package:medical/src/widget/Food/nutrition_entry.dart';
 import 'package:medical/src/widget/Food/overview.dart';
 import 'package:medical/src/widget/HbA1C/widget/description/description.dart';
-import 'package:medical/src/widget/components/custom_action_descriptipn.dart';
 import 'package:medical/src/widget/home/fliter_enum.dart';
 import 'package:medical/src/widget/tabbar/fillter_bloodSugar_panel.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../app_setting/app_setting.dart';
 import '../BloodPressure/widget/horizontal_selector.dart';
@@ -24,11 +23,19 @@ class FoodDetailTabbarController extends StatefulWidget {
   final Map<String, int?>? nutritionPercent;
   final Map<String, String>? nutritionColors;
 
+  /// The value Home shows; null when not opened from that card.
+  final LastReading? lastReading;
+
+  /// Period to open on when there is no [lastReading].
+  final int? initialPeriod;
+
   const FoodDetailTabbarController(
       {Key? key,
       this.initialTabIndex,
       this.nutritionPercent,
-      this.nutritionColors})
+      this.nutritionColors,
+      this.lastReading,
+      this.initialPeriod})
       : super(key: key);
 
   @override
@@ -45,8 +52,6 @@ class FoodDetailTabbarController extends StatefulWidget {
 class _FoodDetailTabbarControllerState extends State<FoodDetailTabbarController>
     with SingleTickerProviderStateMixin, Observer {
   TabController? _tabController;
-  GlobalKey<CustomTabbarImageState> customTabbarKey = GlobalKey();
-  GlobalKey<CustomActionDescriptionState> customActionDesKey = GlobalKey();
 
   GlobalKey<FoodOverviewControllerState> overviewKey = GlobalKey();
   GlobalKey<FoodDetailControllerState> detailKey = GlobalKey();
@@ -54,13 +59,17 @@ class _FoodDetailTabbarControllerState extends State<FoodDetailTabbarController>
   bool isClicked = false;
   var userInfo = AppSettings.userInfo;
 
-  int periodFilterType = 1;
+  int periodFilterType = NutritionEntry.defaultPeriod;
 
-  ShortGuiModel? des;
+  /// Home's value; dropped once data changes here, as it may be outdated.
+  LastReading? _lastReading;
 
   @override
   void initState() {
     super.initState();
+    _lastReading = widget.lastReading;
+    final period = widget.initialPeriod ?? periodFilterType;
+    periodFilterType = _lastReading?.periodFrom(period) ?? period;
     final initialIndex = widget.initialTabIndex ?? 0;
     _tabController = TabController(
       vsync: this,
@@ -68,8 +77,6 @@ class _FoodDetailTabbarControllerState extends State<FoodDetailTabbarController>
       initialIndex: initialIndex,
     );
     Observable.instance.addObserver(this);
-    checkShowDes();
-    loadDescription();
     _tabController!.addListener(() {
       if (_tabController!.indexIsChanging) {
         if (_tabController!.index == 1) {
@@ -84,6 +91,7 @@ class _FoodDetailTabbarControllerState extends State<FoodDetailTabbarController>
   void update(
       Observable observable, String? notifyName, Map<dynamic, dynamic>? map) {
     if (notifyName == 'food_change_data') {
+      setState(() => _lastReading = null);
       if (overviewKey.currentState != null) {
         overviewKey.currentState!.reloadData(periodFilterType);
       }
@@ -129,22 +137,6 @@ class _FoodDetailTabbarControllerState extends State<FoodDetailTabbarController>
         ),
       );
     }
-  }
-
-  checkShowDes() async {
-    final Future<SharedPreferences> _prefs = SharedPreferences.getInstance();
-    final SharedPreferences prefs = await _prefs;
-    final showDes = prefs.getBool('show_des_food');
-    prefs.setBool('show_des_food', false);
-    if (showDes == null || showDes) {
-      customActionDesKey.currentState!.showDes();
-      customTabbarKey.currentState!.showDescription();
-    }
-  }
-
-  loadDescription() async {
-    des = await HbA1CClient().fetchShortGuide(4);
-    setState(() {});
   }
 
   @override
@@ -212,7 +204,8 @@ class _FoodDetailTabbarControllerState extends State<FoodDetailTabbarController>
         ),
         const SizedBox(height: 8),
         Expanded(
-          child: FoodOverviewController(key: overviewKey),
+          child: FoodOverviewController(
+              key: overviewKey, lastReading: _lastReading),
         ),
       ]),
       // floatingActionButtonLocation: FloatingActionButtonLocation.endFloat,
@@ -339,7 +332,8 @@ class _ActionFilterState extends State<ActionFilter> {
   void loadFilter() async {
     List<String> filters = await AppSettings.getHomeFilters();
     name = filters[ScreenList.FOOD.index];
-    selectedIndex = valueOfSelectedFilter[name]!;
+    selectedIndex =
+        periodIndexOf(name, fallback: defaultPeriodIndex(ScreenList.FOOD));
     setState(() {});
   }
 

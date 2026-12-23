@@ -220,7 +220,10 @@ class iBTManager: NSObject {
             currManager = CBCentralManager.init(delegate: self, queue: .main, options: opt)
         }
         
-        currManager?.scanForPeripherals(withServices: allowCBUUID, options: opt)
+        // Report every advertisement: the first one may come without the name,
+        // and by default iOS merges the following ones (see didDiscover).
+        let scanOpt = [CBCentralManagerScanOptionAllowDuplicatesKey: true]
+        currManager?.scanForPeripherals(withServices: allowCBUUID, options: scanOpt)
     }
     
     public func findService() -> Bool {
@@ -367,8 +370,6 @@ extension iBTManager: CBCentralManagerDelegate {
 
     func centralManager(_ central: CBCentralManager, didDiscover peripheral: CBPeripheral, advertisementData: [String : Any], rssi RSSI: NSNumber) {
         //bprint("didDiscover is called")
-        stopTimeoutMonitor()
-        
         for peri in searchedbt! {
             if peri.periUUID == peripheral.identifier.uuidString {
                 //bprint("This device has been already searched!")
@@ -378,14 +379,17 @@ extension iBTManager: CBCentralManagerDelegate {
 
         // ================================================================================================================ by isens
         // if devices do not have the name information, we do not permit the connection by David 2021.05.27
-        guard let nameInfo = advertisementData["kCBAdvDataLocalName"] else {
+        guard let nameInfo = advertisementData[CBAdvertisementDataLocalNameKey] as? String ?? peripheral.name,
+              !nameInfo.isEmpty else {
             return
         }
         // ================================================================================================================ by isens
         
+        stopTimeoutMonitor()
+
         var searched: btInfo = btInfo()
         searched.isConnected = false
-        searched.periName = nameInfo as? String
+        searched.periName = nameInfo
         searched.periUUID = peripheral.identifier.uuidString
         searched.periRSSI = RSSI.intValue
         searched.advertise = advertisementData

@@ -324,7 +324,8 @@ class _ActionFilterState extends State<ActionFilter> {
   void loadFilter() async {
     List<String> filters = await AppSettings.getHomeFilters();
     name = filters[ScreenList.BLOOD_SUGAR.index];
-    selectedIndex = valueOfSelectedFilter[name]!;
+    selectedIndex =
+        periodIndexOf(name, fallback: defaultPeriodIndex(ScreenList.BLOOD_SUGAR));
     setState(() {});
   }
 

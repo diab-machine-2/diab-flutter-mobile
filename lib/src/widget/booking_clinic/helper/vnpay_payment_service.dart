@@ -168,7 +168,11 @@ class VNPayService with WidgetsBindingObserver {
     print('[VNPAY] Payment url: $paymentUrl');
 
     final request = VnpayPaymentRequest(
-      phoneNumber: AppSettings.userInfo?.phoneNumber ?? '',
+      // The booking's validated phone: a Zalo account's profile phone is
+      // its Zalo ID.
+      phoneNumber: cubit.createDsmesBookingRequest?.patientPhoneNumber ??
+          AppSettings.userInfo?.phoneNumber ??
+          '',
       accountId: accountId,
       vnpTmnCode: tmnCode,
       vnpAmount: (totalPrice.toDouble() * 100).toStringAsFixed(0),
@@ -982,6 +986,23 @@ class VNPayService with WidgetsBindingObserver {
         await cubit.getDsmesAppointmentDetail(appointmentId: appointmentId);
 
     if (myAppointment == null) return;
+
+    if (benefitBookingMode != null) {
+      // The benefit flow has no DSMES nested navigator, so
+      // getNavigationKey() below throws there. Open the benefit booking
+      // detail on the root navigator, as BenefitConfirmPage does for a free
+      // booking.
+      if (!context.mounted) return;
+      Navigator.of(context, rootNavigator: true).pushNamed(
+        NavigatorName.benefit_booking_detail,
+        arguments: {
+          'serviceType': serviceType,
+          'appointment': myAppointment,
+          'bookingType': bookingType,
+        },
+      );
+      return;
+    }
 
     DsmesNavigationMixin.getNavigationKey().currentState?.pushNamed(
       NavigatorName.dsmes_booking_detail,
