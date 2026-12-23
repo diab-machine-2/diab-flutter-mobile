@@ -10,6 +10,7 @@ import 'package:medical/src/app_setting/app_setting.dart';
 import 'package:medical/src/bloc/glucose/glucose_bloc.dart';
 import 'package:medical/src/modal/glucose/glucose_data_trend.dart';
 import 'package:medical/src/modal/glucose/glucose_trend.dart';
+import 'package:medical/src/modal/home/last_reading.dart';
 import 'package:medical/src/utils/navigator_name.dart';
 import 'package:medical/src/widget/BloodSugar/bloodSugar_detail_tabbar.dart';
 import 'package:medical/src/widget/BloodSugar/constant/bloodSugar_rangetype.dart';
@@ -21,6 +22,7 @@ import 'package:medical/src/model/ai_recommendation_result.dart';
 import 'package:medical/src/widget/components/ai_references_widget.dart';
 import 'package:medical/src/widgets/api_error_placeholder.dart';
 import 'package:medical/src/widgets/gap_widget.dart';
+import 'package:medical/src/widgets/last_reading_label.dart';
 import 'package:visibility_detector/visibility_detector.dart';
 
 import 'ai_loading_text_widget.dart';
@@ -37,6 +39,7 @@ class BloodSugarChart extends StatefulWidget {
     required this.onViewListing,
     required this.filterName,
     this.bloodSugarChartCallback,
+    this.lastReading,
   }) : super(key: key);
 
   final int periodFilterType;
@@ -44,6 +47,9 @@ class BloodSugarChart extends StatefulWidget {
   final Function() onViewListing;
   final String filterName;
   final BloodSugarChartCallback? bloodSugarChartCallback;
+
+  /// Shown when the selected period is empty.
+  final LastReading? lastReading;
 
   @override
   BloodSugarChartState createState() => BloodSugarChartState();
@@ -364,11 +370,16 @@ class BloodSugarChartState extends State<BloodSugarChart>
     String selectedUnit =
         AppSettings.userInfo!.glucoseUnit == 1 ? 'mg/dL' : 'mmol/L';
 
-    return Container(
-      height: 150,
+    final lastReading = widget.lastReading;
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 150),
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
+          if (lastReading != null) ...[
+            LastReadingLabel(reading: lastReading),
+            GapH(20),
+          ],
           Text(
             R.string.no_data_blood_sugar_trend_chart.tr(args: [getLabel()]),
             textAlign: TextAlign.center,

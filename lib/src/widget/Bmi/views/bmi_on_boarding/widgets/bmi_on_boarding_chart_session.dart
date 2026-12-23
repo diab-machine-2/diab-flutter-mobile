@@ -4,6 +4,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:medical/res/R.dart';
 import 'package:medical/res/colors.dart';
 import 'package:medical/res/text_styles_extension.dart';
+import 'package:medical/src/modal/home/last_reading.dart';
 import 'package:medical/src/utils/navigator_name.dart';
 import 'package:medical/src/widget/Bmi/bloc/bmi_bloc.dart';
 import 'package:medical/src/widget/Bmi/bloc/bmi_event.dart';
@@ -14,11 +15,16 @@ import 'package:medical/src/widget/Bmi/views/bmi_on_boarding/widgets/bmi_ai_weig
 import 'package:medical/src/widget/Bmi/views/bmi_on_boarding/widgets/bmi_date_filter_bar.dart';
 import 'package:medical/src/widget/Bmi/views/bmi_on_boarding/widgets/bmi_statistical_chart.dart';
 import 'package:medical/src/utils/api_error.dart';
+import 'package:medical/src/widgets/last_reading_label.dart';
 
 class BmiOnBoardingChartSession extends StatefulWidget {
   const BmiOnBoardingChartSession({
     super.key,
+    this.lastReading,
   });
+
+  /// Shown when the selected period is empty.
+  final LastReading? lastReading;
 
   @override
   State<BmiOnBoardingChartSession> createState() =>
@@ -64,7 +70,7 @@ class _BmiOnBoardingChartSessionState extends State<BmiOnBoardingChartSession> {
           const SizedBox(
             height: 8,
           ),
-          _InfoHeader(),
+          _InfoHeader(lastReading: widget.lastReading),
           const BmiStatisticalChart(),
           const SizedBox(
             height: 8,
@@ -87,7 +93,10 @@ class _BmiOnBoardingChartSessionState extends State<BmiOnBoardingChartSession> {
 class _InfoHeader extends StatelessWidget {
   _InfoHeader({
     super.key,
+    this.lastReading,
   });
+
+  final LastReading? lastReading;
 
   late BmiBloc bmiBloc;
 
@@ -101,8 +110,19 @@ class _InfoHeader extends StatelessWidget {
             (state is BmiDataChangedState &&
                 state.event == BmiDataChangeEvent.selectedPointChanged),
         builder: (context, state) {
+          // Home's value may be outdated once data changed here.
+          final showLastReading = lastReading != null &&
+              !bmiBloc.hasModifiedData &&
+              bmiBloc.selectedPointChart == null &&
+              state is BmiGetWeightIndexListState &&
+              !state.data.isLoading &&
+              !state.data.isError;
           return Column(
             children: [
+              if (showLastReading) ...[
+                LastReadingLabel(reading: lastReading!),
+                const SizedBox(height: 12),
+              ],
               if (bmiBloc.selectedPointChart?.bmiText != null)
                 GestureDetector(
                   onTap: () => _redirectToDetail(context),

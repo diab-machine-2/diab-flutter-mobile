@@ -1861,3 +1861,5 @@ youtube_video_unavailable,Video này hiện không còn khả dụng.,This video
 watch_on_youtube,Xem trên YouTube,Watch on YouTube,
 conversation_load_error,Không tải được cuộc trò chuyện. Vui lòng kiểm tra kết nối và thử lại.,Could not load the conversation. Please check your connection and try again.,
 support_contact_unavailable,Không mở được ứng dụng liên hệ. Vui lòng gọi {} để được hỗ trợ.,Could not open the contact app. Please call {} for support.,
+last_reading,Lần đo gần nhất,Latest reading,
+unnamed_glucose_meter,Máy đo đường huyết,Glucose meter,

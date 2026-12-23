@@ -12,6 +12,7 @@ import 'package:medical/src/app_setting/app_sharing.dart';
 import 'package:medical/src/app_setting/branchio_link_config.dart';
 import 'package:medical/src/modal/error/error_model.dart';
 import 'package:medical/src/modal/home/home_model.dart';
+import 'package:medical/src/modal/home/last_reading.dart';
 import 'package:medical/src/modal/learning/learning_post_model.dart';
 import 'package:medical/src/model/repository/app_repository.dart';
 import 'package:medical/src/model/response/learning_post_response.dart';
@@ -698,6 +699,12 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
     SharedPreferences.getInstance().then((prefs) {
       prefs.setBool(Const.hasWeightRecord, haveWeight);
     });
+    // Weight and BMI open the same dashboard, so both carry the weight.
+    Map<String, dynamic> weightArgs() => LastReading(
+          value: roundNumber(model!.weightCard!.weight!),
+          unit: model.weightCard!.unit ?? 'kg',
+          measuredAt: model.weightCard!.weightDateTime,
+        ).toArgs();
     final weight = HomeMeasurementInlineData(
       title: "Cân nặng",
       icon: R.drawable.ic_home_weight,
@@ -708,7 +715,7 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
           : _noValueColor,
       unit: model?.weightCard?.unit ?? "kg",
       navigatorName: NavigatorName.add_bmi,
-      args: haveWeight ? null : {'type': 'input'},
+      args: haveWeight ? weightArgs() : {'type': 'input'},
     );
 
     // BMI
@@ -722,7 +729,9 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
           ? _convertHexStringToInt(model!.bmiCard!.color)
           : _noValueColor,
       navigatorName: NavigatorName.add_bmi,
-      args: haveBmi ? null : {'type': 'input'},
+      args: haveBmi
+          ? (haveWeight ? weightArgs() : null)
+          : {'type': 'input'},
     );
 
     return [
@@ -752,7 +761,13 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
       navigatorName: haveGlucose
           ? NavigatorName.detail_blood_sugar
           : NavigatorName.add_blood_sugar_new,
-      args: haveGlucose ? null : {'type': 'input'},
+      args: haveGlucose
+          ? LastReading(
+              value: roundNumber(model.glucoseIndex.index!),
+              unit: model.glucoseIndex.unit,
+              measuredAt: model.glucoseIndex.createDateTime,
+            ).toArgs()
+          : {'type': 'input'},
     );
 
     // Blood Pressure
@@ -784,8 +799,6 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
         ;
 
     print('  haveBloodPressure: $haveBloodPressure');
-    final haveRecentBloodPressure = haveBloodPressure &&
-        HomeViewFlags.hasRecentBloodPressure(model);
     final bloodPressure = HomeMeasurementData(
       title: R.string.huyet_ap.tr(),
       titleColor: haveBloodPressure ? _haveValueTitleColor : _noValueTitleColor,
@@ -807,12 +820,18 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
               ? _convertHexStringToInt(model.bloodPressureIndex.colorDiastolic!)
               : null,
       unit: model?.bloodPressureIndex.unit ?? "mmHg",
-      // Value shown whatever its age; the dashboard only covers 90 days, so
-      // an older reading routes like "no data" (Home opens the BP intro).
-      navigatorName: haveRecentBloodPressure
+      // Any value opens the dashboard; the intro is for users who never
+      // measured. Older than 90 days: the dashboard shows the last reading.
+      navigatorName: haveBloodPressure
           ? NavigatorName.detail_blood_pressure
           : NavigatorName.add_blood_pressure,
-      args: haveRecentBloodPressure ? null : {'type': 'input'},
+      args: haveBloodPressure
+          ? LastReading(
+              value: '${roundNumber(systolic)}/${roundNumber(diastolic)}',
+              unit: model.bloodPressureIndex.unit ?? 'mmHg',
+              measuredAt: model.bloodPressureIndex.createDateTime,
+            ).toArgs()
+          : {'type': 'input'},
     );
 
     // Exercise

@@ -9,11 +9,13 @@ import 'package:medical/res/R.dart';
 import 'package:medical/src/bloc/bloodPressure/bloodPressure_bloc.dart';
 import 'package:medical/src/modal/blood_pressure/blood_pressure.dart';
 import 'package:medical/src/modal/blood_pressure/blood_pressure_trend.dart';
+import 'package:medical/src/modal/home/last_reading.dart';
 import 'package:medical/src/repo/blood_pressure/bloodPressure_client.dart';
 import 'package:medical/src/utils/navigator_name.dart';
 import 'package:medical/src/widget/BloodPressure/bloodpressure_result.dto.dart';
 import 'package:medical/src/widget/helper/helper.dart';
 import 'package:medical/src/widgets/empty_data_box.dart';
+import 'package:medical/src/widgets/last_reading_label.dart';
 import 'package:visibility_detector/visibility_detector.dart';
 import 'package:medical/src/widgets/api_error_placeholder.dart';
 
@@ -27,10 +29,19 @@ class BloodPressureChart extends StatefulWidget {
     required this.initPeriodFilterType,
     required this.bloodPressureChartCallback,
     this.onDataLoaded,
+    this.lastReading,
+    this.openIntroWhenNoData = true,
   }) : super(key: key);
   final int initPeriodFilterType;
   final BloodPressureChartCallback bloodPressureChartCallback;
   final BloodPressureDataCallback? onDataLoaded;
+
+  /// Shown when the selected period is empty.
+  final LastReading? lastReading;
+
+  /// No reading in the widest period → replace the dashboard with the intro.
+  /// Off when Home shows a (possibly older) value for this user.
+  final bool openIntroWhenNoData;
   @override
   BloodPressureChartState createState() => BloodPressureChartState();
 }
@@ -107,7 +118,9 @@ class BloodPressureChartState extends State<BloodPressureChart>
         _subscription = null;
 
         final trends = _getTrends(state.model);
-        if (trends.isEmpty) _leaveIfNoDataAtAll();
+        if (trends.isEmpty && widget.openIntroWhenNoData) {
+          _leaveIfNoDataAtAll();
+        }
       }
     });
   }
@@ -832,7 +845,10 @@ class BloodPressureChartState extends State<BloodPressureChart>
                 crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
                   SizedBox(height: 14),
-                  if (model.trendItems.items.length == 0)
+                  if (model.trendItems.items.length == 0 &&
+                      widget.lastReading != null)
+                    _buildEmptyWithLastReading(widget.lastReading!)
+                  else if (model.trendItems.items.length == 0)
                     EmptyDataBox(
                       text: 'chỉ số huyết áp',
                       onTap: () {
@@ -851,6 +867,30 @@ class BloodPressureChartState extends State<BloodPressureChart>
             ),
           );
         },
+      ),
+    );
+  }
+
+  Widget _buildEmptyWithLastReading(LastReading reading) {
+    const periodDays = [7, 14, 30, 90];
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+      decoration: BoxDecoration(
+        color: R.color.white,
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Column(
+        children: [
+          LastReadingLabel(reading: reading),
+          const SizedBox(height: 20),
+          Text(
+            R.string.no_data_within
+                .tr(args: ['${periodDays[_periodFilterType - 1]}']),
+            textAlign: TextAlign.center,
+            style: TextStyle(fontSize: 14, color: R.color.textDark),
+          ),
+        ],
       ),
     );
   }

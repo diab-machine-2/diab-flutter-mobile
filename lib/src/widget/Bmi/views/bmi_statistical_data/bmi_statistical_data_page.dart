@@ -13,6 +13,7 @@ import 'package:medical/src/widget/Bmi/views/bmi_statistical_data/widgets/bmi_re
 import 'package:medical/src/widget/Bmi/views/bmi_statistical_data/widgets/bmi_statistical_data_app_bar.dart';
 import 'package:medical/src/utils/api_error.dart';
 import 'package:medical/src/widgets/api_error_placeholder.dart';
+import 'package:medical/src/widgets/list_empty_state.dart';
 
 class BmiStatisticalDataPage extends StatefulWidget {
   const BmiStatisticalDataPage({super.key});
@@ -124,6 +125,14 @@ class _HistoricalWeightListView extends StatelessWidget {
               state.data.isError) {
             return ApiErrorPlaceholder(
                 message: apiErrorMessage(state.data.error));
+          }
+
+          // First load and empty results used to show a blank page.
+          if (groupedData.isEmpty) {
+            if (state is! BmiGetWeightIndexListState || state.data.isLoading) {
+              return const Center(child: CircularProgressIndicator());
+            }
+            return const ListEmptyState();
           }
 
           return ListView.builder(

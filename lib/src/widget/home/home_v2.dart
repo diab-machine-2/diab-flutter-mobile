@@ -995,12 +995,12 @@ class _HomeControllerState extends State<HomeController>
 
                                     if (routeName == NavigatorName.add_bmi) {
                                       BmiBloc _bmiBloc = context.read();
-                                      var additionalArg = {
+                                      // A copy: args belongs to the cached HomeModel, which is
+                                      // stored as JSON and cannot hold a bloc.
+                                      final newArgs = <String, dynamic>{
+                                        ...?args,
                                         AddBmiPage.bmiBlocKey: _bmiBloc,
                                       };
-                                      var newArgs = (args
-                                            ?..addAll(additionalArg)) ??
-                                          additionalArg;
                                       Navigator.pushNamed(
                                         context,
                                         routeName!,

@@ -353,37 +353,6 @@ class ExercrisesTrendTimeChartState extends State<ExercrisesTrendTimeChart>
                             fontWeight: FontWeight.w400,
                           ))),
                 ),
-                const SizedBox(width: 8),
-                InkWell(
-                  onTap: () {
-                    Navigator.of(context, rootNavigator: true).pushNamed(
-                        NavigatorName.exercrise_step_detail_v2,
-                        arguments: {
-                          'type': 'input',
-                          'periodFilterType': periodFilterType,
-                        });
-                  },
-                  child: Container(
-                    padding: const EdgeInsets.all(6),
-                    margin: const EdgeInsets.all(0),
-                    height: 36,
-                    decoration: BoxDecoration(
-                      color: R.color.white,
-                      shape: BoxShape.circle,
-                      border: Border.all(
-                        color: R.color.color0xffE5E5E5,
-                        width: 1,
-                      ),
-                    ),
-                    child: Center(
-                      child: Icon(
-                        Icons.restore,
-                        size: 20,
-                        color: R.color.textDark,
-                      ),
-                    ),
-                  ),
-                )
               ],
             ),
             const SizedBox(height: 2),

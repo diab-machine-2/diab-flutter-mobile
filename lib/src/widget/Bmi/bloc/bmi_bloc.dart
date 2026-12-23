@@ -569,9 +569,9 @@ class BmiBloc extends Bloc<BmiEvent, BmiState> {
   }
 
   // public func
-  void init() {
+  void init({BmiDateFilterType period = BmiDateFilterType.aMonth}) {
     _currentTime = DateTime.now();
-    _periodType = BmiDateFilterType.aMonth;
+    _periodType = period;
 
     add(const BmiGetWeightThresholdEvent());
     add(const BmiInstructionFetchingEvent());

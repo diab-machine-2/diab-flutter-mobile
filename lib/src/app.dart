@@ -6,6 +6,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_in_app_pip/flutter_in_app_pip.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:medical/res/R.dart';
+import 'package:medical/src/modal/home/last_reading.dart';
 import 'package:medical/src/app_routes.dart';
 import 'package:medical/src/bloc/nipro/nipro_bloc.dart';
 import 'package:medical/src/service/zoom_service.dart';
@@ -431,7 +432,10 @@ class App extends StatelessWidget {
                         isPresent: false);
                   case NavigatorName.detail_blood_pressure:
                     return _buildRoute(
-                        settings, BloodPressureDetailTabbarController(),
+                        settings,
+                        BloodPressureDetailTabbarController(
+                            lastReading:
+                                LastReading.fromArgs(settings.arguments)),
                         isPresent: false);
                   case NavigatorName.detail_bmi:
                     return _buildRoute(settings, BmiDetailTabbarController(),

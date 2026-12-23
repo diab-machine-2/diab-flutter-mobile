@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:medical/src/modal/home/last_reading.dart';
 import 'package:medical/src/app_setting/app_setting.dart';
 import 'package:medical/src/chc/chc_booking_page.dart';
 import 'package:medical/src/chc/chc_link_parser.dart';
@@ -255,6 +256,7 @@ class AppRoutes {
                   id: data?['id'],
                   goalId: data?['goalId'],
                   isCurrentBmi: data?['isCurrentBmi'],
+                  lastReading: LastReading.fromArgs(data),
                 ),
               )
             : BlocProvider<BmiBloc>(
@@ -264,6 +266,7 @@ class AppRoutes {
                   id: data?['id'],
                   goalId: data?['goalId'],
                   isCurrentBmi: data?['isCurrentBmi'],
+                  lastReading: LastReading.fromArgs(data),
                 ),
               );
       case NavigatorName.bmiInputPage:

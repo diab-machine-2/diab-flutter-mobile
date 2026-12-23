@@ -298,11 +298,20 @@ class _ExercriseDashboardState extends State<ExercriseDashboard>
                 ),
               ],
             ),
-            child: ButtonWidget(
-              title: R.string.nhap_chi_so_van_dong.tr(),
-              onPressed: () {
-                Navigator.pushNamed(context, NavigatorName.exercrise_add_v2);
-              },
+            child: Row(
+              children: [
+                _buildViewListingButton(),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: ButtonWidget(
+                    title: R.string.nhap_chi_so_van_dong.tr(),
+                    onPressed: () {
+                      Navigator.pushNamed(
+                          context, NavigatorName.exercrise_add_v2);
+                    },
+                  ),
+                ),
+              ],
             ),
           ),
         )
@@ -311,6 +320,28 @@ class _ExercriseDashboardState extends State<ExercriseDashboard>
   }
 
   void _viewListing() {
-    Message.showToastMessage(context, 'View listing');
+    Navigator.of(context, rootNavigator: true).pushNamed(
+        NavigatorName.exercrise_step_detail_v2,
+        arguments: {'type': 'input', 'periodFilterType': periodFilterType});
+  }
+
+  /// Same list button as the glucose and blood pressure dashboards; always
+  /// visible, even when the selected period has no data.
+  Widget _buildViewListingButton() {
+    return InkWell(
+      onTap: _viewListing,
+      borderRadius: BorderRadius.circular(32),
+      child: Container(
+        width: 60,
+        height: 50,
+        decoration: BoxDecoration(
+          color: R.color.color0xffDCFFFC,
+          borderRadius: BorderRadius.circular(32),
+        ),
+        child: Center(
+          child: Image.asset(R.drawable.ic_view_detail, width: 20, height: 20),
+        ),
+      ),
+    );
   }
 }

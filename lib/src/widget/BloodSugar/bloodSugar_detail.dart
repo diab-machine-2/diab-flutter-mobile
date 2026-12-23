@@ -267,12 +267,6 @@ class BloodSugarDetailControllerState
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(
-                    Icons.water_drop_outlined,
-                    size: 48,
-                    color: R.color.color0xffBFC6C6,
-                  ),
-                  GapH(12),
                   Text(
                     R.string.no_data_blood_sugar_trend_chart
                         .tr(args: [_periodLabel()]),
