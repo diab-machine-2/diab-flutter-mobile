@@ -30,6 +30,7 @@ import 'package:flutter_observer/Observable.dart';
 import 'package:medical/src/utils/const.dart';
 import 'package:medical/src/widget/booking_doctor/booking_doctor_page.dart';
 import 'package:medical/src/app_setting/branchio_link_config.dart';
+import 'package:medical/src/app_setting/app_sharing.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:add_2_calendar_new/add_2_calendar_new.dart';
 
@@ -356,15 +357,11 @@ class _WebinarInfoPageState extends State<WebinarInfoPage> {
         webinar: webinar,
       );
       final user = AppSettings.userInfo!;
-      final box = context.findRenderObject() as RenderBox?;
-      final sharePositionOrigin = box != null
-          ? (box.localToGlobal(Offset.zero) & box.size) as Rect?
-          : null;
       await Share.share(
         R.string.webinar_share_content
             .tr(args: [user.fullName ?? '', webinar.title, shareLink]),
         subject: R.string.webinar_share_subject.tr(),
-        sharePositionOrigin: sharePositionOrigin,
+        sharePositionOrigin: shareOriginOf(context),
       );
     } catch (e) {
       Message.showToastMessage(

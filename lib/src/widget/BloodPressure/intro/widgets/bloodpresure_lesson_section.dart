@@ -7,6 +7,7 @@ import 'package:medical/res/R.dart';
 import 'package:medical/src/bloc/bloodPressure/intro_lesson/bloodpressure_intro_lesson_bloc.dart';
 import 'package:medical/src/modal/learning/learning_post_model.dart';
 import 'package:medical/src/widgets/network_image_widget.dart';
+import 'package:medical/src/widgets/kpi_skeleton.dart';
 
 class BloodPressureLessonSection extends StatefulWidget {
   BloodPressureLessonSection({super.key, required this.onLessonTap});
@@ -115,19 +116,8 @@ class _BloodPressureLessonSectionState
           return SizedBox();
         }
 
-        // Loading state - show loading indicator
-        return Container(
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.all(Radius.circular(16)),
-          ),
-          padding: const EdgeInsets.symmetric(vertical: 40),
-          child: Center(
-            child: CircularProgressIndicator(
-              valueColor: AlwaysStoppedAnimation<Color>(R.color.mainColor),
-            ),
-          ),
-        );
+        // Loading state
+        return const KpiLessonSkeleton();
       }),
     );
   }

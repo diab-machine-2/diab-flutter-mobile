@@ -21,6 +21,7 @@ import 'package:medical/src/widgets/network_image_widget.dart';
 import '../../utils/navigator_name.dart';
 import 'widget/exercrises_list_card.dart';
 import 'package:medical/src/widgets/api_error_placeholder.dart';
+import 'package:medical/src/widgets/kpi_skeleton.dart';
 
 class ExercrisesDetailV2 extends StatefulWidget {
   final int periodFilterType;
@@ -228,8 +229,8 @@ class ExercrisesDetailV2State extends State<ExercrisesDetailV2>
               if (state is ExercrisesError) {
                 return ApiErrorPlaceholder(message: state.message);
               }
-              if (state is ExercrisesLoading) {
-                return Center(child: CircularProgressIndicator());
+              if (state is ExercrisesInitial || state is ExercrisesLoading) {
+                return const KpiListSkeleton();
               }
               if (state is ExercrisesDataLoaded) {
                 model = state.inputExercrisesModel;

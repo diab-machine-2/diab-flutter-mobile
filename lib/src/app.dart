@@ -6,6 +6,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_in_app_pip/flutter_in_app_pip.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:medical/res/R.dart';
+import 'package:medical/src/modal/home/last_reading.dart';
 import 'package:medical/src/app_routes.dart';
 import 'package:medical/src/bloc/nipro/nipro_bloc.dart';
 import 'package:medical/src/service/zoom_service.dart';
@@ -50,6 +51,7 @@ import 'package:medical/src/widget/HbA1C/intro/hba1c_intro_1st_page.dart';
 import 'package:medical/src/widget/HbA1C/intro/hba1c_intro_2nd_page.dart';
 import 'package:medical/src/widget/HbA1C/hba1c_result.dto.dart';
 import 'package:medical/src/widget/Food/intro/nutrient_intro_1st_page.dart';
+import 'package:medical/src/widget/Food/nutrition_entry.dart';
 import 'package:medical/src/widget/base/base_state.dart';
 import 'package:medical/src/widget/calendar/calendar_booking_page.dart';
 import 'package:medical/src/widget/calendar/calendar_page.dart';
@@ -431,7 +433,10 @@ class App extends StatelessWidget {
                         isPresent: false);
                   case NavigatorName.detail_blood_pressure:
                     return _buildRoute(
-                        settings, BloodPressureDetailTabbarController(),
+                        settings,
+                        BloodPressureDetailTabbarController(
+                            lastReading:
+                                LastReading.fromArgs(settings.arguments)),
                         isPresent: false);
                   case NavigatorName.detail_bmi:
                     return _buildRoute(settings, BmiDetailTabbarController(),
@@ -529,6 +534,9 @@ class App extends StatelessWidget {
                               data?['nutritionPercent'] as Map<String, int?>?,
                           nutritionColors:
                               data?['nutritionColors'] as Map<String, String>?,
+                          lastReading: LastReading.fromArgs(data),
+                          initialPeriod:
+                              data?[NutritionEntry.periodArgKey] as int?,
                         ),
                         isPresent: false);
                   case NavigatorName.add_food:
@@ -791,7 +799,11 @@ class App extends StatelessWidget {
                   case NavigatorName.exercrise_onboarding:
                     return _buildRoute(settings, ExercriseOnboarding());
                   case NavigatorName.exercrise_dashboard:
-                    return _buildRoute(settings, ExercriseDashboard());
+                    return _buildRoute(
+                        settings,
+                        ExercriseDashboard(
+                            lastReading:
+                                LastReading.fromArgs(settings.arguments)));
                   case NavigatorName.exercrise_step_detail_v2:
                     final args = settings.arguments as Map<String, dynamic>;
                     return _buildRoute(

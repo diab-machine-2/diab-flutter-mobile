@@ -13,6 +13,7 @@ import 'package:medical/src/widgets/gap_widget.dart';
 import 'package:scrollable_positioned_list/scrollable_positioned_list.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:medical/src/widgets/api_error_placeholder.dart';
+import 'package:medical/src/widgets/kpi_skeleton.dart';
 
 class BloodSugarDetailController extends StatefulWidget {
   BloodSugarDetailController(
@@ -181,7 +182,7 @@ class BloodSugarDetailControllerState
                     return ApiErrorPlaceholder(message: state.message);
                   }
                   if (state is GlucoseLoading) {
-                    return Center(child: CircularProgressIndicator());
+                    return const KpiListSkeleton();
                   }
                   if (state is GlucoseAlllLoaded) {
                     model = state.inputGlucoseModel;
@@ -192,13 +193,18 @@ class BloodSugarDetailControllerState
                     isLoading = false;
 
                     Future.delayed(const Duration(milliseconds: 500), () {
+                      // The screen may have been popped during the delay.
+                      if (!mounted) return;
                       final model = state.inputGlucoseModel;
                       for (int i = 0; i < model.length; i++) {
                         if (model[i].id == glucoseID) {
                           BloodSugarDetailTabbarController.of(context)
                               ?.glucoseID = null;
-                          itemScrollController.jumpTo(index: i);
+                          if (itemScrollController.isAttached) {
+                            itemScrollController.jumpTo(index: i);
+                          }
                           Future.delayed(const Duration(seconds: 3), () {
+                            if (!mounted) return;
                             setState(() {
                               glucoseID = null;
                             });
@@ -216,8 +222,10 @@ class BloodSugarDetailControllerState
                   return RefreshIndicator(
                     onRefresh: _refresh,
                     child: model == null
-                        ? Center(child: CircularProgressIndicator())
-                        : Container(
+                        ? const KpiListSkeleton()
+                        : model.isEmpty
+                            ? _buildEmptyState()
+                            : Container(
                             child: ScrollablePositionedList.builder(
                               itemPositionsListener: itemPositionsListener,
                               itemScrollController: itemScrollController,
@@ -244,6 +252,47 @@ class BloodSugarDetailControllerState
         ],
       ),
     );
+  }
+
+  /// Shown when the selected period has no readings, instead of a blank
+  /// page. Scrollable so pull-to-refresh still works.
+  Widget _buildEmptyState() {
+    return LayoutBuilder(
+      builder: (context, constraints) => SingleChildScrollView(
+        physics: AlwaysScrollableScrollPhysics(),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minHeight: constraints.maxHeight),
+          child: Center(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    R.string.no_data_blood_sugar_trend_chart
+                        .tr(args: [_periodLabel()]),
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w400,
+                      color: R.color.textDark,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Same labels as the trend chart's empty message (7/14/30/90 days).
+  String _periodLabel() {
+    const days = ['7', '14', '30', '90'];
+    final index = periodFilterType - 1;
+    return R.string.filter_day
+        .tr(args: [days[index >= 0 && index < days.length ? index : 0]]);
   }
 
   Widget bloodGlucoseItem({

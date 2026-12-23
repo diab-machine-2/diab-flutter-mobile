@@ -11,6 +11,13 @@ class Message {
       try {
         if (!context.mounted) return;
         final FToast fToast = FToast();
+        // FToast is a singleton that queues a toast shown while another is
+        // visible, then shows it from a Timer with whatever context was
+        // stored last. If that screen was popped meanwhile, Overlay.of()
+        // throws inside the Timer, outside this try/catch. Clearing the
+        // queue first means a new toast replaces the visible one and no
+        // Timer ever needs a stored context.
+        fToast.removeQueuedCustomToasts();
         fToast.init(context);
         fToast.showToast(
           child: ToastMessage(title: title),

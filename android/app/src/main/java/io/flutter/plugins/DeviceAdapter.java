@@ -30,17 +30,20 @@ public class DeviceAdapter extends BaseAdapter {
         notifyDataSetChanged();
     }
 
-    public void addDevice(ExtendedDevice device) {
+    /** @return true when the list changed: a new device, or a name now known. */
+    public boolean addDevice(ExtendedDevice device) {
         final int indexInNotBonded = _listItems.indexOf(device);
         if (indexInNotBonded >= 0) {
             ExtendedDevice previousDevice = _listItems.get(indexInNotBonded);
             previousDevice.rssi = device.rssi;
+            final boolean nameFound = previousDevice.name == null && device.name != null;
+            if (nameFound) previousDevice.name = device.name;
             notifyDataSetChanged();
-            return;
+            return nameFound;
         }
         _listItems.add(device);
         notifyDataSetChanged();
-
+        return true;
     }
 
     @Override
