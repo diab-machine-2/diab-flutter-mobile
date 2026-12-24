@@ -46,6 +46,56 @@ class BookingClinicPage extends StatelessWidget {
   }
 }
 
+/// Route argument of HF2 opened before the server's flow is known.
+class BookingFlowPendingHint {
+  const BookingFlowPendingHint();
+}
+
+/// HF2 opened before the server's flow is known (3d "Khám tại phòng khám"):
+/// its skeleton, then HF2 itself, or the step that flow goes to instead.
+class BookingClinicPendingPage extends StatefulWidget {
+  const BookingClinicPendingPage({super.key});
+
+  @override
+  State<BookingClinicPendingPage> createState() =>
+      _BookingClinicPendingPageState();
+}
+
+class _BookingClinicPendingPageState extends State<BookingClinicPendingPage> {
+  bool _ready = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _open();
+  }
+
+  Future<void> _open() async {
+    final flow = context.read<BookingFlowCubit>();
+    await flow.flowSettled();
+    // Left while waiting: the screen on top is not this one.
+    if (!mounted || !(ModalRoute.of(context)?.isCurrent ?? true)) return;
+    final next = flow.state.stepAfter(BookingStep.need);
+    if (next == null ||
+        next == BookingStep.clinic ||
+        next == BookingStep.branch) {
+      setState(() => _ready = true);
+    } else {
+      Navigator.of(context).pushReplacementNamed(next.name);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_ready) return const BookingClinicPage();
+    return BookingScaffold(
+      title: R.string.booking_clinic_title.tr(),
+      onBack: () => popBookingStep(context),
+      body: const _ClinicListSkeleton(),
+    );
+  }
+}
+
 class _BookingClinicView extends StatefulWidget {
   const _BookingClinicView();
 
@@ -612,14 +662,16 @@ class _ClinicListSkeleton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(12, 12, 12, 24),
-      physics: const NeverScrollableScrollPhysics(),
-      children: const [
-        BookingCardSkeleton(rows: 3),
-        SizedBox(height: 12),
-        BookingCardSkeleton(rows: 1),
-      ],
+    return BookingSkeletonGroup(
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(12, 12, 12, 24),
+        physics: const NeverScrollableScrollPhysics(),
+        children: const [
+          BookingCardSkeleton(rows: 3),
+          SizedBox(height: 12),
+          BookingCardSkeleton(rows: 1),
+        ],
+      ),
     );
   }
 }

@@ -24,12 +24,19 @@ class BookingFlowCubit extends Cubit<BookingFlowState> {
     this._repository, {
     BookingFlowState? initial,
     BookingPhotoEncoder encodePhoto = encodeBookingPhoto,
+    Future<bool>? entryCheck,
   })  : _encodePhoto = encodePhoto,
+        entryAllowed = entryCheck ?? Future.value(true),
         super(initial ?? const BookingFlowState());
 
   final BookingRepository _repository;
   final BookingPhotoEncoder _encodePhoto;
   int _photoId = 0;
+
+  /// Whether the entry point lets this booking go on. Its check may still be
+  /// running while HF1 is on screen; no step after HF1 opens before it answers.
+  /// On false the entry point closes the flow and says why.
+  final Future<bool> entryAllowed;
 
   /// For the step screens' own cubits (one repository per flow).
   BookingRepository get repository => _repository;
@@ -41,6 +48,16 @@ class BookingFlowCubit extends Cubit<BookingFlowState> {
   /// ([_bookingIdentity]). Going back and picking the same time again, or
   /// editing the note, must resend the same key or it could book twice.
   final Map<String, String> _unconfirmedKeys = {};
+
+  /// Waits until the flow of the current choice is known, or [wait] is over:
+  /// the previous flow (or the default steps) then decides.
+  Future<void> flowSettled({Duration wait = const Duration(seconds: 5)}) async {
+    if (!state.flowPending) return;
+    // orElse: the user left the flow meanwhile.
+    await stream
+        .firstWhere((s) => !s.flowPending, orElse: () => state)
+        .timeout(wait, onTimeout: () => state);
+  }
 
   void selectMode(BookingMode mode) {
     if (mode == state.mode) return;

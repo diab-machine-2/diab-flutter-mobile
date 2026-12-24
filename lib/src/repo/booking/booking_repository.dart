@@ -113,7 +113,7 @@ class BookingRepository {
       final raw = await _disk.read(diskKey);
       if (raw == null) return;
       final value = parse(jsonDecode(raw) as Map<String, dynamic>);
-      _memory[memoryKey] = _Entry(value, DateTime.fromMillisecondsSinceEpoch(0));
+      _memory[memoryKey] = _Entry(value, _Entry.outdated);
     } catch (_) {
       // A corrupt or outdated copy only costs the instant first paint.
     }
@@ -364,10 +364,24 @@ class BookingRepository {
   /// booked. Looks at the first page of both tabs, and only at what is already
   /// known when the server takes longer than [wait].
   Future<BookingMode> lastBookedMode(
-      {Duration wait = const Duration(seconds: 3)}) async {
+      {Duration wait = const Duration(seconds: 1)}) async {
     await Future.wait([
       for (final tab in const [_upcoming, _past]) appointments(tab: tab),
     ]).then<void>((_) {}).timeout(wait, onTimeout: () {});
+    return _lastKnownMode();
+  }
+
+  /// [lastBookedMode] without a request; null until both tabs are known, and
+  /// again once a change made here (a cancel) outdated one of them.
+  BookingMode? peekLastBookedMode() {
+    for (final tab in const [_upcoming, _past]) {
+      final entry = _memory[_appointmentsKey(tab)];
+      if (entry == null || entry.isOutdated) return null;
+    }
+    return _lastKnownMode();
+  }
+
+  BookingMode _lastKnownMode() {
     BookingMode? mode;
     DateTime? latest;
     for (final tab in const [_upcoming, _past]) {
@@ -568,10 +582,9 @@ class BookingRepository {
   }
 
   void _markStale(String prefix) {
-    final stale = DateTime.fromMillisecondsSinceEpoch(0);
     for (final key in _memory.keys.toList()) {
       if (key.startsWith(prefix)) {
-        _memory[key] = _Entry(_memory[key]!.value, stale);
+        _memory[key] = _Entry(_memory[key]!.value, _Entry.outdated);
       }
     }
   }
@@ -663,6 +676,11 @@ class BookingRepository {
 class _Entry {
   _Entry(this.value, this.fetchedAt);
 
+  /// [fetchedAt] of a copy that is only good for a first paint.
+  static final outdated = DateTime.fromMillisecondsSinceEpoch(0);
+
   final Object? value;
   final DateTime fetchedAt;
+
+  bool get isOutdated => fetchedAt == outdated;
 }

@@ -611,7 +611,8 @@ class AppRoutes {
         {
           // Each entry point opens one happy flow: `{'mode': BookingMode}`,
           // plus `specialtyId` / `clinicId` from a specialty or clinic page
-          // (those steps are then skipped).
+          // (those steps are then skipped), and `entryCheck` (Future<bool>)
+          // when the entry point is still checking the user may book.
           final args = settings.arguments as Map<String, dynamic>?;
           final mode = args?['mode'] as BookingMode?;
           if (mode == null) break;
@@ -619,6 +620,7 @@ class AppRoutes {
             mode: mode,
             specialtyId: args?['specialtyId'] as String?,
             clinicId: args?['clinicId'] as String?,
+            entryCheck: args?['entryCheck'] as Future<bool>?,
           );
           break;
         }

@@ -11,6 +11,7 @@ import 'package:medical/src/widget/base/custom_appbar.dart';
 import 'appointments/booking_appointment_detail_page.dart';
 import 'clinic/booking_clinic_page.dart';
 import 'common/booking_dialog.dart';
+import 'common/booking_skeleton.dart';
 import 'doctor/booking_doctor_page.dart';
 import 'flow/booking_flow_cubit.dart';
 import 'need/booking_need_page.dart';
@@ -40,6 +41,7 @@ class BookingV2FlowPage extends StatefulWidget {
     required this.mode,
     this.specialtyId,
     this.clinicId,
+    this.entryCheck,
     this.repository,
   }) : super(key: key);
 
@@ -50,6 +52,9 @@ class BookingV2FlowPage extends StatefulWidget {
   /// Set when opened from a specialty or clinic page: that step is skipped.
   final String? specialtyId;
   final String? clinicId;
+
+  /// See [BookingFlowCubit.entryAllowed].
+  final Future<bool>? entryCheck;
 
   /// Defaults to the shared [BookingRepository.instance]; tests pass their own.
   final BookingRepository? repository;
@@ -63,18 +68,37 @@ class _BookingV2FlowPageState extends State<BookingV2FlowPage> {
   late final BookingFlowCubit _cubit;
   late final Future<void> _started;
 
+  /// An entry point's specialty or clinic decides the first screen, so it has
+  /// to be known first. Without one the flow opens at once.
+  bool get _waitsForEntry =>
+      widget.specialtyId != null || widget.clinicId != null;
+
   @override
   void initState() {
     super.initState();
     final repository = widget.repository ?? BookingRepository.instance;
-    // Normally already warm from app start; cheap when it is.
+    // Normally already warm from Home; cheap when it is.
     repository.warmUp();
-    _cubit = BookingFlowCubit(repository);
+    _cubit = BookingFlowCubit(repository, entryCheck: widget.entryCheck);
     _started = _cubit.start(
       widget.mode,
       specialtyId: widget.specialtyId,
       clinicId: widget.clinicId,
     );
+    if (!_waitsForEntry) _followFirstScreen(_cubit.state.firstScreen);
+  }
+
+  /// HF1 is on screen before the server's flow is known. When that flow starts
+  /// at another step, go there, unless the user has already moved on.
+  Future<void> _followFirstScreen(BookingStep opened) async {
+    await _started;
+    if (!mounted || _cubit.state.firstScreen == opened) return;
+    if (!await _cubit.entryAllowed || !mounted) return;
+    final nested = _navigatorKey.currentState;
+    if (nested == null || nested.canPop() || _cubit.state.specialty != null) {
+      return;
+    }
+    nested.pushReplacementNamed(_cubit.state.firstScreen.name);
   }
 
   @override
@@ -91,6 +115,14 @@ class _BookingV2FlowPageState extends State<BookingV2FlowPage> {
             arguments: settings.arguments,
           ),
         ),
+      );
+
+  Widget _steps() => Navigator(
+        key: _navigatorKey,
+        onGenerateInitialRoutes: (_, __) => [
+          _route(RouteSettings(name: _cubit.state.firstScreen.name)),
+        ],
+        onGenerateRoute: _route,
       );
 
   @override
@@ -111,21 +143,15 @@ class _BookingV2FlowPageState extends State<BookingV2FlowPage> {
             Navigator.of(context).pop();
           }
         },
-        child: FutureBuilder<void>(
-          future: _started,
-          builder: (context, snapshot) {
-            if (snapshot.connectionState != ConnectionState.done) {
-              return const _BookingStartingPage();
-            }
-            return Navigator(
-              key: _navigatorKey,
-              onGenerateInitialRoutes: (_, __) => [
-                _route(RouteSettings(name: _cubit.state.firstScreen.name)),
-              ],
-              onGenerateRoute: _route,
-            );
-          },
-        ),
+        child: _waitsForEntry
+            ? FutureBuilder<void>(
+                future: _started,
+                builder: (context, snapshot) =>
+                    snapshot.connectionState == ConnectionState.done
+                        ? _steps()
+                        : const _BookingStartingPage(),
+              )
+            : _steps(),
       ),
     );
   }
@@ -277,28 +303,28 @@ void goHomeFromBooking(BuildContext context) =>
         (route) => route.isFirst || route.settings.name == NavigatorName.tabbar);
 
 /// 3d "Khám tại phòng khám": the same need in the offline flow, from the
-/// screen after the need ([BookingFlowCubit.switchModeKeepingNeed]).
-Future<void> switchBookingToOffline(BuildContext context) async {
+/// screen after the need ([BookingFlowCubit.switchModeKeepingNeed]). Moves at
+/// once: HF2 shows its skeleton until the offline flow is known.
+void switchBookingToOffline(BuildContext context) {
   final cubit = context.read<BookingFlowCubit>();
   if (cubit.state.submitting) return;
   final flowNavigator = Navigator.of(context);
   cubit.switchModeKeepingNeed(BookingMode.offline);
-  if (cubit.state.flowPending) {
-    await cubit.stream
-        .firstWhere((s) => !s.flowPending)
-        .timeout(const Duration(seconds: 5), onTimeout: () => cubit.state);
-  }
-  final next = cubit.state.stepAfter(BookingStep.need) ?? BookingStep.clinic;
+  final pending = cubit.state.flowPending;
+  final next = pending
+      ? BookingStep.clinic
+      : cubit.state.stepAfter(BookingStep.need) ?? BookingStep.clinic;
+  final arguments = pending ? const BookingFlowPendingHint() : null;
   String? reached;
   flowNavigator.popUntil((route) {
     reached = route.settings.name;
     return route.isFirst || reached == BookingStep.need.name;
   });
   if (reached == BookingStep.need.name) {
-    flowNavigator.pushNamed(next.name);
+    flowNavigator.pushNamed(next.name, arguments: arguments);
   } else {
     // The need came from the entry point: HF1 is not in the stack.
-    flowNavigator.pushReplacementNamed(next.name);
+    flowNavigator.pushReplacementNamed(next.name, arguments: arguments);
   }
 }
 
@@ -318,7 +344,9 @@ Widget bookingV2StepPage(BookingStep step, {Object? arguments}) {
     // Not screens: the location prompt and the branch pick live on HF2.
     case BookingStep.location:
     case BookingStep.branch:
-      return const BookingClinicPage();
+      return arguments is BookingFlowPendingHint
+          ? const BookingClinicPendingPage()
+          : const BookingClinicPage();
     case BookingStep.need:
       return const BookingNeedPage();
     case BookingStep.doctor:
@@ -338,8 +366,8 @@ Widget bookingV2StepPage(BookingStep step, {Object? arguments}) {
   }
 }
 
-/// Shown only while an entry point's specialty/clinic is fetched (a cold
-/// cache); a warm app goes straight to the first step.
+/// Shown only while an entry point's specialty/clinic is fetched; without one
+/// the flow opens straight at its first step.
 class _BookingStartingPage extends StatelessWidget {
   const _BookingStartingPage();
 
@@ -354,7 +382,17 @@ class _BookingStartingPage extends StatelessWidget {
           onPressed: () => Navigator.of(context, rootNavigator: true).pop(),
         ),
       ),
-      body: const Center(child: CircularProgressIndicator()),
+      body: BookingSkeletonGroup(
+        child: ListView(
+          physics: const NeverScrollableScrollPhysics(),
+          padding: const EdgeInsets.fromLTRB(12, 12, 12, 24),
+          children: const [
+            BookingCardSkeleton(rows: 3),
+            SizedBox(height: 12),
+            BookingCardSkeleton(rows: 1),
+          ],
+        ),
+      ),
     );
   }
 }

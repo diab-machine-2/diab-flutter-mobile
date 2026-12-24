@@ -177,6 +177,27 @@ void main() {
       expect(await repository.lastBookedMode(), BookingMode.offline);
     });
 
+    test('known without asking once both tabs are, until one is outdated',
+        () async {
+      final a = await book(day: 7);
+      now = now.add(const Duration(minutes: 1));
+      final b = await book(day: 14, online: true);
+      expect(repository.peekLastBookedMode(), isNull);
+      await repository.lastBookedMode();
+      source.asked.clear();
+      // At any age: only a change here outdates it.
+      now = now.add(const Duration(minutes: 10));
+      expect(repository.peekLastBookedMode(), BookingMode.online);
+      expect(source.asked, isEmpty);
+
+      // The cancelled one is in neither cached page now.
+      await cancel(b.id);
+      expect(repository.peekLastBookedMode(), isNull);
+      expect(await repository.lastBookedMode(), BookingMode.online);
+      expect(repository.peekLastBookedMode(), BookingMode.online);
+      expect(a.mode, BookingMode.offline);
+    });
+
     test('a slow server does not hold the button', () async {
       await book(online: true);
       await repository.appointments();
@@ -255,6 +276,22 @@ void main() {
       await tester.tap(find.widgetWithText(BookingButton, 'Đặt lịch mới'));
       await tester.pumpAndSettle();
       expect(openedMode(tester), BookingMode.online);
+    });
+
+    testWidgets('"Đặt lịch mới" opens at once when the last visit is known',
+        (tester) async {
+      await tester.runAsync(() => book(day: 7, online: true));
+      await pump(tester);
+      now = now.add(const Duration(minutes: 10));
+      // Any request from now on would hang.
+      source.pastAnswers = Completer<void>();
+      await tester.tap(find.widgetWithText(BookingButton, 'Đặt lịch mới'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(find.byType(BookingV2FlowPage), findsOneWidget);
+      expect(openedMode(tester), BookingMode.online);
+      source.pastAnswers!.complete();
+      await tester.pumpAndSettle();
     });
 
     testWidgets('error with nothing to show: retry', (tester) async {

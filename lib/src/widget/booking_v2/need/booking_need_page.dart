@@ -42,27 +42,30 @@ class _BookingNeedView extends StatefulWidget {
 }
 
 class _BookingNeedViewState extends State<_BookingNeedView> {
-  /// A pick is waiting for its flow: further taps are ignored.
-  bool _picking = false;
+  /// The need picked while its flow (or the entry point's check) is on its
+  /// way: it shows a spinner and further taps are ignored.
+  String? _pickingId;
 
   Future<void> _pick(BuildContext context, BookingSpecialty specialty) async {
     // A push already started (double tap): this route is no longer on top.
-    if (_picking || !(ModalRoute.of(context)?.isCurrent ?? true)) return;
-    _picking = true;
+    if (_pickingId != null || !(ModalRoute.of(context)?.isCurrent ?? true)) {
+      return;
+    }
+    setState(() => _pickingId = specialty.id);
     try {
       final flow = context.read<BookingFlowCubit>();
       flow.selectSpecialty(specialty);
       // The next screen depends on this need's flow; it is usually cached.
-      if (flow.state.flowPending) {
-        await flow.stream
-            .firstWhere((s) => !s.flowPending)
-            .timeout(const Duration(seconds: 5), onTimeout: () => flow.state);
+      await flow.flowSettled();
+      if (!await flow.entryAllowed) return;
+      // Back was pressed while waiting.
+      if (!context.mounted || !(ModalRoute.of(context)?.isCurrent ?? true)) {
+        return;
       }
-      if (!context.mounted) return;
       final next = flow.state.stepAfter(BookingStep.need);
       if (next != null) pushBookingStep(context, next);
     } finally {
-      _picking = false;
+      if (mounted) setState(() => _pickingId = null);
     }
   }
 
@@ -82,6 +85,7 @@ class _BookingNeedViewState extends State<_BookingNeedView> {
                   items: grid,
                   itemBuilder: (s) => _NeedItem(
                     specialty: s,
+                    loading: s.id == _pickingId,
                     onTap: () => _pick(context, s),
                   ),
                 ),
@@ -134,9 +138,16 @@ class _NeedGrid<T> extends StatelessWidget {
 }
 
 class _NeedItem extends StatelessWidget {
-  const _NeedItem({required this.specialty, required this.onTap});
+  const _NeedItem({
+    required this.specialty,
+    required this.loading,
+    required this.onTap,
+  });
 
   final BookingSpecialty specialty;
+
+  /// Picked, the next screen is on its way.
+  final bool loading;
   final VoidCallback onTap;
 
   @override
@@ -162,7 +173,17 @@ class _NeedItem extends StatelessWidget {
                   widthFactor: _circleFactor,
                   child: AspectRatio(
                     aspectRatio: 1,
-                    child: _NeedCircle(iconUrl: specialty.iconUrl),
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        _NeedCircle(iconUrl: specialty.iconUrl),
+                        if (loading)
+                          CircularProgressIndicator(
+                            strokeWidth: 3,
+                            color: R.color.mainColor,
+                          ),
+                      ],
+                    ),
                   ),
                 ),
                 const SizedBox(height: 8),

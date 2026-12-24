@@ -58,6 +58,8 @@ import 'widget/sync_modal.dart';
 import 'widget/home_benefit.dart';
 import 'package:medical/src/repo/bcb_campaign/bcb_campaign_client.dart';
 import 'package:medical/src/model/bcb_campaign/bcb_exam_result_model.dart';
+import 'package:medical/src/repo/booking/booking_repository.dart';
+import 'package:medical/src/widget/booking_v2/booking_v2_flag.dart';
 import 'package:medical/src/widget/home/home_view_flags.dart';
 import 'package:medical/src/widget/home/home_daily_care.dart';
 import 'package:medical/src/modal/learning/learning_post_model.dart';
@@ -170,6 +172,8 @@ class _HomeControllerState extends State<HomeController>
       // Exam results drive the "Hồ sơ" button; don't make them wait for the
       // medicine check.
       _fetchExamResults();
+      // The booking tiles then open on their list of needs, not a skeleton.
+      if (isBookingV2Enabled()) BookingRepository.instance.warmUp();
       await checkMedicineSchedule();
     });
 

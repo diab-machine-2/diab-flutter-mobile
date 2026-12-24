@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -48,6 +50,7 @@ class _BookingAppointmentListPageState
       ? null
       : BookingOrderListCubit(widget.orderRepository!);
   late final AppLifecycleListener _lifecycle;
+  late final StreamSubscription<BookingAppointment> _changes;
   var _tab = BookingAppointmentTab.upcoming;
   var _openingNew = false;
 
@@ -61,8 +64,14 @@ class _BookingAppointmentListPageState
       _cubits[_tab]!.load();
       _orders?.load();
     });
+    _changes = _repository.appointmentChanges.listen((_) => _warmLastMode());
     _orders?.load();
     _start();
+  }
+
+  /// Ahead of a tap on "Đặt lịch mới", so it opens the flow at once.
+  void _warmLastMode() {
+    if (_repository.peekLastBookedMode() == null) _repository.lastBookedMode();
   }
 
   /// The disk copy first (opened from a notification on a cold start).
@@ -70,22 +79,25 @@ class _BookingAppointmentListPageState
     await _repository.warmUp();
     if (!mounted) return;
     _cubits[BookingAppointmentTab.upcoming]!.load();
-    // Ahead of a tap on "Đặt lịch mới".
-    _repository.lastBookedMode();
+    _warmLastMode();
   }
 
   Future<void> _new() async {
     if (_openingNew) return;
-    setState(() => _openingNew = true);
-    final mode = await _repository.lastBookedMode();
-    if (!mounted) return;
-    setState(() => _openingNew = false);
+    var mode = _repository.peekLastBookedMode();
+    if (mode == null) {
+      setState(() => _openingNew = true);
+      mode = await _repository.lastBookedMode();
+      if (!mounted) return;
+      setState(() => _openingNew = false);
+    }
     openNewBooking(context, mode: mode, repository: _repository);
   }
 
   @override
   void dispose() {
     _lifecycle.dispose();
+    _changes.cancel();
     _orders?.close();
     for (final cubit in _cubits.values) {
       cubit.close();
