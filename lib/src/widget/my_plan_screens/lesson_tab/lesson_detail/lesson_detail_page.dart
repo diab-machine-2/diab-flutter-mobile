@@ -21,6 +21,7 @@ import 'package:medical/src/utils/utils.dart';
 import 'package:medical/src/widget/helper/show_message.dart';
 import 'package:medical/src/widget/helper/tracking_manager.dart';
 import 'package:medical/src/widget/my_plan_screens/activity_tab/activity_tab/models/schedule_type.dart';
+import 'package:medical/src/widget/my_plan_screens/lesson_tab/lesson_detail/models/video_manager.dart';
 import 'package:medical/src/widget/my_plan_screens/lesson_tab/lesson_detail/widgets/mini_video_bar.dart';
 import 'package:medical/src/widget/my_plan_screens/lesson_tab/lesson_detail/widgets/lesson_completed_review_page.dart';
 import 'package:medical/src/widget/my_plan_screens/lesson_tab/lesson_detail/widgets/video_widget.dart';
@@ -296,11 +297,7 @@ class _LessonDetailPageState extends State<LessonDetailPage>
             // Pause and dispose media before navigating to the review page so
             // audio/video does not continue playing in the background.
             debugPrint('[VIDEO] Pausing media before navigating to review page');
-            try {
-              _cubit.videoManager?.controller.then((controller) {
-                controller?.pause();
-              }).catchError((_) {});
-            } catch (_) {}
+            _cubit.videoManager?.pause();
             try {
               _cubit.audioManager?.controller?.pause();
             } catch (_) {}
@@ -362,28 +359,7 @@ class _LessonDetailPageState extends State<LessonDetailPage>
               debugPrint(
                   '[VIDEO][${DateTime.now().toIso8601String().substring(11, 23)}] System back button pressed - pausing and disposing video and audio');
               // Immediately pause video and audio before disposal
-              if (_cubit.videoManager != null) {
-                try {
-                  _cubit.videoManager?.controller.then((controller) {
-                    if (controller != null) {
-                      try {
-                        controller.pause();
-                        debugPrint(
-                            '[VIDEO][${DateTime.now().toIso8601String().substring(11, 23)}] Video controller paused on system back press');
-                      } catch (e) {
-                        debugPrint(
-                            '[VIDEO][${DateTime.now().toIso8601String().substring(11, 23)}] Error pausing video controller: $e');
-                      }
-                    }
-                  }).catchError((e) {
-                    debugPrint(
-                        '[VIDEO][${DateTime.now().toIso8601String().substring(11, 23)}] Error getting video controller: $e');
-                  });
-                } catch (e) {
-                  debugPrint(
-                      '[VIDEO][${DateTime.now().toIso8601String().substring(11, 23)}] Error accessing video manager: $e');
-                }
-              }
+              _cubit.videoManager?.pause();
               if (_cubit.audioManager != null) {
                 try {
                   _cubit.audioManager?.controller?.pause();
@@ -455,29 +431,7 @@ class _LessonDetailPageState extends State<LessonDetailPage>
                                                 '[VIDEO][${DateTime.now().toIso8601String().substring(11, 23)}] Back button pressed - pausing video and audio');
 
                                             // Pause video and audio before navigation (don't dispose here - let dispose() handle it)
-                                            if (_cubit.videoManager != null) {
-                                              try {
-                                                _cubit.videoManager?.controller
-                                                    .then((controller) {
-                                                  if (controller != null) {
-                                                    try {
-                                                      controller.pause();
-                                                      debugPrint(
-                                                          '[VIDEO][${DateTime.now().toIso8601String().substring(11, 23)}] Video controller paused on back press');
-                                                    } catch (e) {
-                                                      debugPrint(
-                                                          '[VIDEO][${DateTime.now().toIso8601String().substring(11, 23)}] Error pausing video controller: $e');
-                                                    }
-                                                  }
-                                                }).catchError((e) {
-                                                  debugPrint(
-                                                      '[VIDEO][${DateTime.now().toIso8601String().substring(11, 23)}] Error getting video controller: $e');
-                                                });
-                                              } catch (e) {
-                                                debugPrint(
-                                                    '[VIDEO][${DateTime.now().toIso8601String().substring(11, 23)}] Error accessing video manager: $e');
-                                              }
-                                            }
+                                            _cubit.videoManager?.pause();
 
                                             if (_cubit.audioManager != null) {
                                               try {
@@ -784,9 +738,13 @@ class _LessonDetailPageState extends State<LessonDetailPage>
                                 ),
                               ),
                               // Mini video bar — hiện khi video bị khuất
-                              if (_showMiniBar && _cubit.videoManager != null)
+                              // BetterPlayer only: a YouTube embed can't be
+                              // driven from a second, native control bar.
+                              if (_showMiniBar &&
+                                  _cubit.videoManager is VideoManager)
                                 FutureBuilder(
-                                  future: _cubit.videoManager!.controller,
+                                  future: (_cubit.videoManager as VideoManager)
+                                      .controller,
                                   builder: (context, snapshot) {
                                     if (snapshot.data == null)
                                       return const SizedBox.shrink();
@@ -1386,3 +1344,4 @@ class _LessonDetailPageState extends State<LessonDetailPage>
     _cubit.checkSectionComplete();
   }
 }
+

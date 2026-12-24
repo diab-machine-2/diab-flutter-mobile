@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_observer/Observable.dart';
 import 'package:flutter_observer/Observer.dart';
 import 'package:medical/res/R.dart';
+import 'package:medical/src/modal/home/last_reading.dart';
 import 'package:medical/src/model/ai_recommendation_result.dart';
 import 'package:medical/src/app_setting/firebase_tracking/activity_list_tracking.dart';
 import 'package:medical/src/app_setting/firebase_tracking/kpi_glycemic_tracking.dart';
@@ -60,11 +61,17 @@ class _BloodSugarDetailTabbarControllerState
   bool _haveGlucoseScheduler = false;
   bool _hasVisitedDetailListing = false;
 
+  /// Home's value; dropped once data changes here, as it may be outdated.
+  LastReading? _lastReading;
+
   @override
   void initState() {
     _checkGlucoseScheduler();
     _checkDetailListingVisitStatus();
     super.initState();
+    _lastReading = LastReading.fromArgs(widget.data);
+    periodFilterType =
+        _lastReading?.periodFrom(periodFilterType) ?? periodFilterType;
     _initPeriodFilterType();
     Observable.instance.addObserver(this);
     KpiGlycemicTracking.firebaseSetup();
@@ -76,6 +83,7 @@ class _BloodSugarDetailTabbarControllerState
       Observable observable, String? notifyName, Map<dynamic, dynamic>? map) {
     if (notifyName == 'glucose_change_data' ||
         notifyName == 'glucose_data_refresh') {
+      setState(() => _lastReading = null);
       _doReloadData(periodFilterType);
     }
   }
@@ -88,12 +96,16 @@ class _BloodSugarDetailTabbarControllerState
   }
 
   _initPeriodFilterType() async {
-    final filterList = await AppSettings.getHomeFilters();
-    name = filterList.elementAtOrNull(ScreenList.BLOOD_SUGAR.index) ??
-        R.string.filter_day.tr(args: ['30']);
     final periodFilterTypeStr =
         await AppSettings.getPeriodByScreen(ScreenList.BLOOD_SUGAR.index);
-    periodFilterType = int.tryParse(periodFilterTypeStr) ?? 3;
+    final stored = int.tryParse(periodFilterTypeStr) ?? 3;
+    final period = _lastReading?.periodFrom(stored) ?? stored;
+    if (!mounted) return;
+    name = periodLabelOf(ScreenList.BLOOD_SUGAR, period - 1);
+    if (period == periodFilterType) return;
+    // The charts already started loading the initial period.
+    setState(() => periodFilterType = period);
+    _doReloadData(period);
   }
 
   void _checkGlucoseScheduler() async {
@@ -403,6 +415,7 @@ class _BloodSugarDetailTabbarControllerState
       filterName: name,
       onFilterChanged: (selectedIndex) {},
       onViewListing: _viewListing,
+      lastReading: _lastReading,
       bloodSugarChartCallback: (rangeType, aiSuggestion) {
         if (!mounted) return;
         if (rangeType == _rangeType && aiSuggestion?.recommendation == _aiSuggestion?.recommendation) return;

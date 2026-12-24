@@ -375,6 +375,9 @@ class _BmiStatisticalChartState extends State<BmiStatisticalChart> {
 
   void _focusToSelectedPoint({required int totalPoint}) {
     Future.delayed(Durations.short1, () {
+      // The chart can be gone (screen popped) or not laid out yet by the
+      // time this runs; `position` throws when no scroll view is attached.
+      if (!mounted || !_scrollController.hasClients) return;
       final double viewportCenter =
           MediaQuery.of(context).size.width / 2 - _widthOfSideBar;
       int mirrorIndex =

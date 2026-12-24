@@ -8,6 +8,7 @@ import 'package:medical/res/R.dart';
 import 'package:medical/src/app_setting/branchio_link_config.dart';
 import 'package:medical/src/model/bcb_campaign/bcb_exam_result_model.dart';
 import 'package:medical/src/repo/bcb_campaign/bcb_campaign_client.dart';
+import 'package:medical/src/app_setting/app_sharing.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:syncfusion_flutter_pdfviewer/pdfviewer.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -233,14 +234,10 @@ class _CampaignTestResultDetailScreenState
                               labResultId: id,
                               labResultName: title,
                             );
-                            final box =
-                                context.findRenderObject() as RenderBox?;
                             await Share.share(
                               'Kết quả xét nghiệm từ ứng dụng DiaB\n$link',
                               subject: 'DIAB | Kết quả xét nghiệm',
-                              sharePositionOrigin: box != null
-                                  ? (box.localToGlobal(Offset.zero) & box.size)
-                                  : null,
+                              sharePositionOrigin: shareOriginOf(context),
                             );
                           } catch (e) {
                             BotToast.showText(

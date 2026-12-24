@@ -2116,4 +2116,12 @@ class Strings {
   String get booking_change_done => 'booking_change_done';
   String get booking_change_empty_hint => 'booking_change_empty_hint';
   String get booking_other_phone_title => 'booking_other_phone_title';
+  String get youtube_embed_blocked => 'youtube_embed_blocked';
+  String get youtube_video_unavailable => 'youtube_video_unavailable';
+  String get watch_on_youtube => 'watch_on_youtube';
+  String get conversation_load_error => 'conversation_load_error';
+  String get support_contact_unavailable => 'support_contact_unavailable';
+  String get last_reading => 'last_reading';
+  String get last_entry => 'last_entry';
+  String get unnamed_glucose_meter => 'unnamed_glucose_meter';
 }

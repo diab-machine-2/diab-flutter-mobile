@@ -74,30 +74,13 @@ class HomeViewFlags {
     return glucose > 0 || hasBloodPressure || hasExercise;
   }
 
-  /// The nutrition screens look back at most 90 days, so a meal older than
-  /// that counts as "no data" (intro first, no stale kcal on the KPI card).
-  /// `energyCard` can carry a meal from a year ago (FOOD-1/FOOD-5 in the
-  /// backend notes).
-  static bool hasRecentNutrition(HomeModel model, {DateTime? now}) {
+  /// Any meal counts, whatever its age, like the other KPIs: past 90 days the
+  /// nutrition dashboard shows it as the latest entry.
+  static bool hasNutrition(HomeModel model) {
     final card = model.energyCard;
     if ((card?.consumedEnergy ?? 0) <= 0) return false;
-    final at = card?.consumedEnergyDateTime ?? 0;
-    if (at <= 0) return false;
-    final cutoff = (now ?? DateTime.now()).subtract(const Duration(days: 90));
-    return at * 1000 >= cutoff.millisecondsSinceEpoch;
-  }
-
-  /// Latest BP reading (`bloodPressureIndex.createDateTime`, the measured
-  /// time) falls inside the dashboard's widest period, 90 days. Older → the
-  /// KPI still shows the value, but tapping it goes to the BP intro instead
-  /// of a dashboard that would find nothing and bounce there itself.
-  static bool hasRecentBloodPressure(HomeModel model, {DateTime? now}) {
-    final bp = model.bloodPressureIndex;
-    if ((bp.systolic ?? 0) <= 0 || (bp.diastolic ?? 0) <= 0) return false;
-    final at = bp.createDateTime ?? 0;
-    if (at <= 0) return false;
-    final cutoff = (now ?? DateTime.now()).subtract(const Duration(days: 90));
-    return at * 1000 >= cutoff.millisecondsSinceEpoch;
+    // The backend sends a default (negative) date when there is no meal.
+    return (card?.consumedEnergyDateTime ?? 0) > 0;
   }
 
   static bool _notBlank(String? value) => value?.trim().isNotEmpty == true;

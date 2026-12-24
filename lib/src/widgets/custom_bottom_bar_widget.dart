@@ -56,12 +56,13 @@ class CustomBottomBarWidget extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           // Row for buttons
+          // Buttons share the width left by the fixed-size progress ring, so
+          // nothing overlaps on narrow screens or with a larger font.
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               // Previous button
-              _buildPreviousButton(context),
-              SizedBox(width: 4),
+              Expanded(child: _buildPreviousButton(context)),
+              SizedBox(width: 8),
               // Center button
               // _buildCenterButton(),
               // Expanded(
@@ -71,9 +72,9 @@ class CustomBottomBarWidget extends StatelessWidget {
                 _buildCenter()
               else
                 _buildCenterButton(),
-              SizedBox(width: 4),
+              SizedBox(width: 8),
               // Next button
-              _buildNextButton(context),
+              Expanded(child: _buildNextButton(context)),
             ],
           ),
         ],
@@ -123,9 +124,8 @@ class CustomBottomBarWidget extends StatelessWidget {
     return InkWell(
       onTap: isInactive ? null : onTapPrevious,
       child: Container(
-        width: 148,
         height: 44,
-        // padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        padding: const EdgeInsets.symmetric(horizontal: 8),
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(20),
           color: isInactive ? R.color.color0xffEAEDEE : R.color.white,
@@ -140,23 +140,21 @@ class CustomBottomBarWidget extends StatelessWidget {
               size: 16,
               color: isInactive ? R.color.color0xff5E6566 : R.color.mainColor,
             ),
-            MediaQuery(
-              data: MediaQuery.of(context).copyWith(
-                textScaler: MediaQuery.of(context)
-                    .textScaler
-                    .clamp(minScaleFactor: 1.0, maxScaleFactor: 1.3),
-              ),
-              child: Text(
-                previousButtonTitle ?? R.string.back.tr(),
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w700,
-                    color: isInactive
-                        ? R.color.color0xff5E6566
-                        : R.color.mainColor,
-                    // height: 1.43,
-                    letterSpacing: 0.4),
+            Flexible(
+              child: _fitLabel(
+                context,
+                Text(
+                  previousButtonTitle ?? R.string.back.tr(),
+                  maxLines: 1,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                      color: isInactive
+                          ? R.color.color0xff5E6566
+                          : R.color.mainColor,
+                      letterSpacing: 0.4),
+                ),
               ),
             ),
           ],
@@ -166,26 +164,35 @@ class CustomBottomBarWidget extends StatelessWidget {
   }
 
   Widget _buildCenterButton() {
-    return Expanded(
-      child: InkWell(
-        onTap: onTapCenter,
-        borderRadius: BorderRadius.circular(40),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 4),
-          child: Center(
-            child: _DonutStepProgress(
-              currentPositionTitle: currentPositionTitle,
-              labelStyle: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w700,
-                color: R.color.mainColor,
-                height: 1,
-                letterSpacing: 0.3,
-              ),
-            ),
+    return InkWell(
+      onTap: onTapCenter,
+      borderRadius: BorderRadius.circular(40),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: _DonutStepProgress(
+          currentPositionTitle: currentPositionTitle,
+          labelStyle: TextStyle(
+            fontSize: 13,
+            fontWeight: FontWeight.w700,
+            color: R.color.mainColor,
+            height: 1,
+            letterSpacing: 0.3,
           ),
         ),
       ),
+    );
+  }
+
+  /// Button label: font scale capped at 1.3, then shrunk to fit the button
+  /// instead of being cut off.
+  Widget _fitLabel(BuildContext context, Text text) {
+    return MediaQuery(
+      data: MediaQuery.of(context).copyWith(
+        textScaler: MediaQuery.of(context)
+            .textScaler
+            .clamp(minScaleFactor: 1.0, maxScaleFactor: 1.3),
+      ),
+      child: FittedBox(fit: BoxFit.scaleDown, child: text),
     );
   }
 
@@ -195,8 +202,8 @@ class CustomBottomBarWidget extends StatelessWidget {
       return InkWell(
         onTap: canComplete ? onTapNext : null,
         child: Container(
-          width: 148,
           height: 44,
+          padding: const EdgeInsets.symmetric(horizontal: 8),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(20),
             color: canComplete
@@ -204,12 +211,16 @@ class CustomBottomBarWidget extends StatelessWidget {
                 : R.color.color0xffEAEDEE,
           ),
           alignment: Alignment.center,
-          child: Text(
-            R.string.complete_lesson.tr(),
-            style: TextStyle(
-              fontSize: 14,
-              fontWeight: FontWeight.w700,
-              color: canComplete ? R.color.white : R.color.color0xff5E6566,
+          child: _fitLabel(
+            context,
+            Text(
+              R.string.complete_lesson.tr(),
+              maxLines: 1,
+              style: TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w700,
+                color: canComplete ? R.color.white : R.color.color0xff5E6566,
+              ),
             ),
           ),
         ),
@@ -218,9 +229,8 @@ class CustomBottomBarWidget extends StatelessWidget {
     return InkWell(
       onTap: isNextButtonActive ? onTapNext : null,
       child: Container(
-        width: 148,
         height: 44,
-        // padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+        padding: const EdgeInsets.symmetric(horizontal: 8),
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(20),
           color: isNextButtonActive ? R.color.white : R.color.color0xffEAEDEE,
@@ -230,23 +240,22 @@ class CustomBottomBarWidget extends StatelessWidget {
         child: Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            MediaQuery(
-              data: MediaQuery.of(context).copyWith(
-                textScaler: MediaQuery.of(context)
-                    .textScaler
-                    .clamp(minScaleFactor: 1.0, maxScaleFactor: 1.3),
+            Flexible(
+              child: _fitLabel(
+                context,
+                Text(
+                  nextButtonTitle ?? R.string.next_lesson.tr(),
+                  maxLines: 1,
+                  style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.bold,
+                      color: isNextButtonActive
+                          ? R.color.mainColor
+                          : R.color.color0xff5E6566,
+                      letterSpacing: 0.4),
+                ),
               ),
-              child: Text(
-              nextButtonTitle ?? R.string.next_lesson.tr(),
-              style: TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.bold,
-                  color: isNextButtonActive
-                      ? R.color.mainColor
-                      : R.color.color0xff5E6566,
-                  // height: 1.43,
-                  letterSpacing: 0.4),
-            )),
+            ),
             Icon(
               Icons.arrow_forward_ios,
               size: 16,

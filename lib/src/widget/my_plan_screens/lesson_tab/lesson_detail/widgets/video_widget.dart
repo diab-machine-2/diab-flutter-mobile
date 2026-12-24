@@ -3,9 +3,13 @@ import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:medical/res/R.dart';
 import 'package:medical/src/utils/youtube_video_extractor.dart';
+import 'package:medical/src/widget/my_plan_screens/lesson_tab/lesson_detail/models/lesson_video_handle.dart';
 import 'package:medical/src/widget/my_plan_screens/lesson_tab/lesson_detail/models/video_manager.dart';
+import 'package:medical/src/widget/my_plan_screens/lesson_tab/lesson_detail/models/youtube_video_manager.dart';
 import 'package:medical/src/widget/my_plan_screens/my_plan/models/completion_status.dart';
 import 'package:medical/src/widgets/gap_widget.dart';
+import 'package:medical/src/widgets/youtube_iframe_player.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 class VideoWidget extends StatefulWidget {
   VideoWidget({
@@ -28,7 +32,9 @@ class VideoWidget extends StatefulWidget {
   final VoidCallback? callbackByPercentVideo;
   final Function(CustomPlayerEventType, Duration)? callbackEventListener;
   final double percentCallbackDefault;
-  final Function(VideoManager) setVideoManager;
+  /// Receives the manager of the player built for [url]: a [VideoManager]
+  /// (BetterPlayer) or, for YouTube links, a [YoutubeVideoManager].
+  final Function(LessonVideoHandle) setVideoManager;
   final String? videoTitle;
   final String? videoArtist;
   final String? videoThumbnail;
@@ -74,6 +80,19 @@ class _VideoWidgetState extends State<VideoWidget> with WidgetsBindingObserver {
     return DateTime.now().toIso8601String().substring(11, 23); // HH:mm:ss.SSS
   }
 
+  // ---- YouTube (official IFrame player) ----
+
+  /// Manager of the YouTube player; null when [url] isn't a YouTube link.
+  YoutubeVideoManager? _youtubeManager;
+
+  /// Player error code, null while there's no error (YouTube only).
+  int? _youtubeErrorCode;
+
+  /// Bumped by "Thử lại" to rebuild the WebView from scratch.
+  int _youtubeAttempt = 0;
+
+  bool get _isYoutube => widget.isYouTubeLink || isYouTubeLink(widget.url);
+
   @override
   void initState() {
     super.initState();
@@ -81,7 +100,11 @@ class _VideoWidgetState extends State<VideoWidget> with WidgetsBindingObserver {
     url = widget.url;
     debugPrint(
         '[VIDEO][${_getTimestamp()}] VideoWidget.initState url=$url isYouTube=${widget.isYouTubeLink}');
-    initializeVideo();
+    if (_isYoutube) {
+      _initYoutube();
+    } else {
+      initializeVideo();
+    }
   }
 
   @override
@@ -93,7 +116,14 @@ class _VideoWidgetState extends State<VideoWidget> with WidgetsBindingObserver {
       _clearRestoreState();
       debugPrint(
           '[VIDEO][${_getTimestamp()}] VideoWidget.didUpdateWidget url changed to $url');
-      _cleanupAndRefresh();
+      _disposeYoutube();
+      if (_isYoutube) {
+        // A BetterPlayer from the previous (non-YouTube) section must go.
+        _cleanup(isFullDisposal: false);
+        setState(_initYoutube);
+      } else {
+        _cleanupAndRefresh();
+      }
     }
   }
 
@@ -104,8 +134,120 @@ class _VideoWidgetState extends State<VideoWidget> with WidgetsBindingObserver {
         '[VIDEO][${_getTimestamp()}] VideoWidget.dispose called, starting cleanup');
     _isDisposed = true;
     _isInitializing = false;
+    _disposeYoutube();
     _cleanup(isFullDisposal: true);
     super.dispose();
+  }
+
+  void _initYoutube() {
+    _youtubeErrorCode = null;
+    final manager = YoutubeVideoManager(
+      onPlay: widget.onPlay,
+      onCompleted: widget.onComplete,
+      callbackByPercentVideo: widget.callbackByPercentVideo,
+      callbackEventListener: widget.callbackEventListener,
+      percentCallbackDefault: widget.percentCallbackDefault,
+    );
+    _youtubeManager = manager;
+    isInitializing = false;
+    hasError = false;
+    widget.setVideoManager(manager);
+  }
+
+  void _disposeYoutube() {
+    _youtubeManager?.disposeAllVideo();
+    _youtubeManager = null;
+  }
+
+  void _retryYoutube() {
+    if (!mounted || _isDisposed) return;
+    // Keep the one-shot flags: a retry must not fire onPlay / the 50%
+    // callback a second time.
+    final previous = _youtubeManager;
+    _disposeYoutube();
+    setState(() {
+      _youtubeAttempt++;
+      _initYoutube();
+      _youtubeManager!
+        ..hasPlayed = previous?.hasPlayed ?? false
+        ..callbackByPercentVideoSuccess =
+            previous?.callbackByPercentVideoSuccess ?? false;
+    });
+  }
+
+  Widget _buildYoutube() {
+    final code = _youtubeErrorCode;
+    if (code != null) return _buildYoutubeError(code);
+    final manager = _youtubeManager;
+    return AspectRatio(
+      aspectRatio: 16 / 9,
+      child: YoutubeIframePlayer(
+        key: ValueKey('${widget.url}#$_youtubeAttempt'),
+        url: widget.url,
+        onPauseCommandReady: (pause) => manager?.pauseCommand = pause,
+        onStateChange: (state, position, duration) => manager?.onStateChange(
+            state,
+            position: position,
+            duration: duration),
+        onProgress: (position, duration) =>
+            manager?.onProgress(position, duration),
+        onError: (code) {
+          if (!mounted || _isDisposed) return;
+          setState(() => _youtubeErrorCode = code);
+        },
+      ),
+    );
+  }
+
+  Widget _buildYoutubeError(int code) {
+    final blocked = YoutubeIframePlayer.isEmbedBlocked(code);
+    final unavailable = YoutubeIframePlayer.isVideoUnavailable(code);
+    final message = blocked
+        ? R.string.youtube_embed_blocked.tr()
+        : unavailable
+            ? R.string.youtube_video_unavailable.tr()
+            : R.string.video_load_error.tr();
+    return AspectRatio(
+      aspectRatio: 16 / 9,
+      child: Container(
+        color: R.color.black,
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(Icons.error_outline, color: R.color.white, size: 40),
+            GapH(12),
+            Text(
+              message,
+              style: TextStyle(color: R.color.white, fontSize: 12),
+              textAlign: TextAlign.center,
+            ),
+            GapH(12),
+            Wrap(
+              spacing: 12,
+              alignment: WrapAlignment.center,
+              children: [
+                if (!blocked && !unavailable)
+                  ElevatedButton(
+                    onPressed: _retryYoutube,
+                    child: Text(R.string.retry.tr()),
+                  ),
+                if (!unavailable)
+                  OutlinedButton(
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: R.color.white,
+                      side: BorderSide(color: R.color.white),
+                    ),
+                    onPressed: () => launchUrl(Uri.parse(widget.url),
+                        mode: LaunchMode.externalApplication),
+                    child: Text(R.string.watch_on_youtube.tr()),
+                  ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   void _cleanup({bool isFullDisposal = false}) {
@@ -340,34 +482,9 @@ class _VideoWidgetState extends State<VideoWidget> with WidgetsBindingObserver {
       return;
     }
 
-    String? finalUrl = url;
-
-    // Handle YouTube URLs
-    if (widget.isYouTubeLink || isYouTubeLink(widget.url)) {
-      try {
-        debugPrint(
-            '[VIDEO][${_getTimestamp()}] Detected YouTube URL, converting...');
-        final mp4YoutubeUrl =
-            await YoutubeVideoExtractor.getMp4Url(widget.url, tag: 'VIDEO');
-        if (mp4YoutubeUrl != null) {
-          finalUrl = mp4YoutubeUrl;
-          debugPrint(
-              '[VIDEO][${_getTimestamp()}] YouTube URL converted successfully');
-        } else {
-          throw Exception('Failed to extract playable URL from YouTube');
-        }
-      } catch (e) {
-        debugPrint('[VIDEO][${_getTimestamp()}] YouTube processing failed: $e');
-        if (mounted && !_isDisposed) {
-          setState(() {
-            isInitializing = false;
-            hasError = true;
-            errorMessage = 'Failed to process YouTube link: $e';
-          });
-        }
-        return;
-      }
-    }
+    // YouTube links never get here: they play in the official IFrame player
+    // (see _buildYoutube). This path is for direct MP4/HLS links only.
+    final String? finalUrl = url;
 
     if (finalUrl == null || finalUrl.isEmpty) {
       debugPrint('[VIDEO][${_getTimestamp()}] No video URL provided');
@@ -564,9 +681,6 @@ class _VideoWidgetState extends State<VideoWidget> with WidgetsBindingObserver {
 
           debugPrint('[VIDEO][${_getTimestamp()}] Retrying in 1 second...');
         } else {
-          // Final attempt failed. A cached YouTube stream URL may be the
-          // cause (expired / refused): "Thử lại" must extract a fresh one.
-          YoutubeVideoExtractor.invalidate(widget.url);
           if (mounted && !_isDisposed) {
             setState(() {
               isInitializing = false;
@@ -790,6 +904,8 @@ class _VideoWidgetState extends State<VideoWidget> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
+    if (_youtubeManager != null) return _buildYoutube();
+
     if (hasError) {
       debugPrint(
           '[VIDEO][${_getTimestamp()}] VideoWidget.build -> error: $errorMessage');

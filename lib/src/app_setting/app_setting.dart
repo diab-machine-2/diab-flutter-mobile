@@ -1,11 +1,9 @@
 import 'dart:convert';
 
-import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter_branch_sdk/flutter_branch_sdk.dart';
 import 'package:flutter_observer/Observable.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:google_sign_in/google_sign_in.dart';
-import 'package:medical/res/R.dart';
 import 'package:medical/src/app.dart';
 import 'package:medical/src/modal/home/home_model.dart';
 import 'package:medical/src/modal/user/category_user_model.dart';
@@ -337,17 +335,19 @@ class AppSettings {
   }
 
   static Future<List<String>> getHomeFilters() async {
-    List<String>? filterList = appPreference.getStringList("homeFilters");
-    return filterList ??
-        [
-          R.string.filter_day.tr(args: ['30']), // BLOOD_SUGAR
-          R.string.filter_day.tr(args: ['30']), // BLOOD_PRESSURE
-          R.string.filter_day.tr(args: ['30']), // WEIGHT
-          R.string.filter_day.tr(args: ['30']), // EMOTION
-          R.string.filter_day.tr(args: ['30']), // FOOD
-          R.string.filter_day.tr(args: ['30']), // EXERCISE
-          R.string.mot_nam.tr() // HBA1C
-        ];
+    // One label per ScreenList entry, in the current language. Stored labels
+    // are translated text, so a list saved in another language (or a short
+    // or unknown one) is mapped back through its period index; anything
+    // unrecognised falls back to the screen's default period.
+    final stored = appPreference.getStringList("homeFilters");
+    return [
+      for (final screen in ScreenList.values)
+        periodLabelOf(
+          screen,
+          periodIndexOf(stored?.elementAtOrNull(screen.index),
+              fallback: defaultPeriodIndex(screen)),
+        ),
+    ];
   }
 
   static Future<bool> setHomeFilters(int screenIndex, String value) async {
@@ -486,7 +486,8 @@ class AppSettings {
 
   static Future<String> getPeriodByScreen(int indexOfScreen) async {
     List<String> flilters = await AppSettings.getHomeFilters();
-    int preriod = valueOfSelectedFilter[flilters[indexOfScreen]]!;
+    int preriod = periodIndexOf(flilters.elementAtOrNull(indexOfScreen),
+        fallback: defaultPeriodIndex(ScreenList.values[indexOfScreen]));
     return (preriod + 1).toString();
   }
 

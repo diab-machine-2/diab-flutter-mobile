@@ -289,6 +289,10 @@ class _DsmesConfirmCreateInformationState
                       return;
                     }
 
+                    // Every new booking (telemedicine included) needs a valid
+                    // phone before payment or Docosan registration.
+                    if (!await _ensureValidBookingPhone()) return;
+
                     // Handle telemedicine clinic booking
                     if (isTelemedicineClinic) {
                       await _handleTelemedicineClinicBooking();
@@ -297,16 +301,6 @@ class _DsmesConfirmCreateInformationState
 
                     // Handle create/edit case
                     if (widget.action == 'create' || widget.action == 'edit') {
-                      final phoneNumber = AppSettings.userInfo?.phoneNumber ??
-                          phoneController.text;
-
-                      if (PhoneValidationHelper.isValidPhoneNumber(
-                              phoneNumber) ==
-                          false) {
-                        _showDialogUpdatePhone();
-                        return;
-                      }
-
                       await _handleCreateBooking();
                     }
 
@@ -335,7 +329,7 @@ class _DsmesConfirmCreateInformationState
       }
 
       final phoneNumber =
-          AppSettings.userInfo?.phoneNumber ?? phoneController.text;
+          requesterPhone; // validated by _ensureValidBookingPhone
 
       final token = await AppSettings.getDocosanToken();
       if (token.isEmpty) {
@@ -405,7 +399,7 @@ class _DsmesConfirmCreateInformationState
         symptomAttachments: data?.fileNetworkName ?? []);
 
     final phoneNumber =
-        AppSettings.userInfo?.phoneNumber ?? phoneController.text;
+        requesterPhone; // validated by _ensureValidBookingPhone
 
     // Handle home examination address when isExamination is true
     if (_cubit.isExamination) {
@@ -1703,18 +1697,21 @@ class _DsmesConfirmCreateInformationState
     );
   }
 
-  _showDialogUpdatePhone() {
-    PhoneValidationHelper.showBottomSheetUpdatePhone(context).then((phone) {
-      if (phone.isEmpty) return;
-      // final UserModel userInfo = AppSettings.userInfo!;
-      // updateUserInfo(userInfo.copyWith(phoneNumber: phone));
+  /// Makes sure the booking carries a valid phone, asking for one when the
+  /// current [requesterPhone] isn't (e.g. a Zalo account whose profile phone
+  /// is the Zalo ID). The entered number is kept on the booking request only;
+  /// the profile is left as is. Returns false when the user closes the sheet.
+  Future<bool> _ensureValidBookingPhone() async {
+    final phone = await PhoneValidationHelper.ensureValidBookingPhone(
+        context, requesterPhone);
+    if (phone == null || !mounted) return false;
+    if (phone != requesterPhone) {
       _cubit.updateCreateDsmesBookingRequestRequesterInfo(
-          name: nameController.text, phone: phone);
+          name: requesterName, phone: phone);
       phoneController.text = phone;
-      setState(() {
-        requesterPhone = phone;
-      });
-    });
+      setState(() => requesterPhone = phone);
+    }
+    return true;
   }
 
   Future<String?> _showDialogUpdateAddress() async {

@@ -7,6 +7,7 @@ import 'package:medical/src/widget/Food/food_detail_tabbar.dart';
 import 'package:medical/src/widget/helper/helper.dart';
 import 'package:medical/src/widget/helper/show_message.dart';
 import 'package:medical/src/widget/Food/nutrient_percent.dart';
+import 'package:medical/src/widgets/kpi_skeleton.dart';
 
 class NutrientDistributionChart extends StatefulWidget {
   final Map<String, int?>? nutritionPercent;
@@ -71,9 +72,7 @@ class NutrientDistributionChartState extends State<NutrientDistributionChart>
             return _buildMealScoreChart();
           }
           if (nutrientData == null) {
-            return Container(
-                height: 300,
-                child: Center(child: CircularProgressIndicator()));
+            return const KpiRowsSkeleton(height: 300);
           }
           // final allZero = nutrientData.values.isEmpty ||
           //     nutrientData.values.every((v) => v == 0);

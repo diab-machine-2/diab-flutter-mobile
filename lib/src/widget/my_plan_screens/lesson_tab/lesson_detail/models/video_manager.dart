@@ -8,7 +8,9 @@ import 'package:medical/src/service/lesson_playback_service.dart';
 import 'package:medical/src/widget/my_plan_screens/my_plan/models/completion_status.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
-class VideoManager {
+import 'lesson_video_handle.dart';
+
+class VideoManager implements LessonVideoHandle {
   VideoManager({
     required String? url,
     this.onPlay,
@@ -679,6 +681,18 @@ class VideoManager {
     }
   }
 
+  @override
+  Future<void> pause() async {
+    final controller = _controller;
+    if (_isDisposed || controller == null) return;
+    try {
+      await controller.pause();
+    } catch (e) {
+      print('[VIDEO] ${_getTimestamp()} - Error pausing: $e');
+    }
+  }
+
+  @override
   void disposeAllVideo() {
     print('[VIDEO] ${_getTimestamp()} - disposeAllVideo started');
     _isDisposed = true;

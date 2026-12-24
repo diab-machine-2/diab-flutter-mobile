@@ -250,7 +250,7 @@ class _RegisterControllerState extends State<RegisterController> {
                         children: [
                           TextFieldCustom(
                               // focusNode: phoneFocusNode,
-                              // key: phoneKey,
+                              key: phoneKey,
                               readOnly: widget.phone != null,
                               initText: widget.phone,
                               title: R.string.so_dien_thoai.tr(),
@@ -261,7 +261,7 @@ class _RegisterControllerState extends State<RegisterController> {
                           const SizedBox(height: 20),
                           TextFieldCustom(
                               focusNode: passwordFocusNode,
-                              // key: passwordKey,
+                              key: passwordKey,
                               autoFocus: true,
                               title: R.string.password.tr(),
                               placeholder:

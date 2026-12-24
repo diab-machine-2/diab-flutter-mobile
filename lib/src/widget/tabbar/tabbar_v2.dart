@@ -48,6 +48,8 @@ import 'package:medical/curved_navigation_bar/curved_navigation_bar.dart';
 import 'package:medical/src/widget/benefit/benefit_introduce_bundle_page.dart';
 import 'package:medical/src/widgets/common_page.dart';
 import 'package:medical/src/widgets/gap_widget.dart';
+import 'package:medical/src/widget/tabbar/page_jumper.dart';
+import 'package:medical/src/widget/tabbar/content_deeplink.dart';
 
 // Lightweight global accessor for current tab index
 class TabbarRouteState {
@@ -96,6 +98,11 @@ class _TabbarControllerState extends State<TabbarController>
 
   int _initialPage = 0;
   late int _lastIndex = _initialPage;
+  late final PageJumper _pageJumper = PageJumper(
+    pageController!,
+    isMounted: () => mounted,
+    onJumped: _onPageJumped,
+  );
   bool _pendingPhoneValidation = false;
 
   @override
@@ -281,6 +288,32 @@ class _TabbarControllerState extends State<TabbarController>
     }
   }
 
+  /// Reloads the user, then rebuilds the tabs with it. If the request fails
+  /// the current tabs stay as they are, the loading overlay is still closed
+  /// and the error is recorded as non-fatal.
+  Future<void> _reloadUserAndTabs(
+      {bool skipNotifiUI = false, bool showLoading = false}) async {
+    if (showLoading) BotToast.showLoading();
+    try {
+      await UserClient().fetchUser(skipNotifiUI: skipNotifiUI);
+    } catch (e, s) {
+      TrackingManager.recordError(e, s);
+      return;
+    } finally {
+      if (showLoading) BotToast.closeAllLoading();
+    }
+    if (!mounted) return;
+    setState(() {
+      tabs = [
+        HomeController(sharedCode: widget.sharedCode),
+        _buildProgramTab(),
+        MyPlanPage(index: 0),
+        Conversations(),
+        _buildStoreTab(),
+      ];
+    });
+  }
+
   void _checkExistLessonId() async {
     // Peek (don't consume) the lessonId — this only decides which tab to
     // jump to. LessonTabPage is the one that actually pushes the lesson
@@ -288,25 +321,53 @@ class _TabbarControllerState extends State<TabbarController>
     // the id itself via removeLessonId() after navigating. Consuming it
     // here would race LessonTabPage's own observer callback and could
     // clear the id before LessonTabPage ever reads it.
-    final String? lessonId = BranchioLinkConfig.instance.lessonId;
-    final String? activityId = BranchioLinkConfig.instance.consumeActivityId();
-    if (lessonId != null) {
-      _jumpTo(TabBarType.library.index);
-      _bottomTabbarKey.currentState?.setPage(TabBarType.library.index);
-    } else if (activityId != null) {
-      _jumpTo(TabBarType.program.index);
-      _bottomTabbarKey.currentState?.setPage(TabBarType.program.index);
-
-      SmartGoalList smartGoal = SmartGoalList(surveyId: activityId, state: 0);
-      await Future.delayed(Duration(milliseconds: 500));
-      NavigationUtil.navigatePage(navigatorKey.currentState!.context,
-          IntroduceSurveyPage(survey: smartGoal));
-      BranchioLinkConfig.instance.removeActivityId();
-    }
+    final links = BranchioLinkConfig.instance;
+    await openContentDeeplink(
+      lessonId: links.lessonId,
+      hasActivity: links.activityId != null,
+      consumeActivityId: links.consumeActivityId,
+      releaseActivity: links.removeActivityId,
+      showLibrary: () {
+        _jumpTo(TabBarType.library.index);
+        _bottomTabbarKey.currentState?.setPage(TabBarType.library.index);
+      },
+      showProgram: () {
+        _jumpTo(TabBarType.program.index);
+        _bottomTabbarKey.currentState?.setPage(TabBarType.program.index);
+      },
+      openActivity: (activityId) async {
+        await Future.delayed(Duration(milliseconds: 500));
+        if (!mounted) return;
+        final navContext = navigatorKey.currentState?.context;
+        if (navContext == null) {
+          TrackingManager.recordError(
+            StateError('No navigator to open activity deep link'),
+            StackTrace.current,
+          );
+          return;
+        }
+        NavigationUtil.navigatePage(
+          navContext,
+          IntroduceSurveyPage(
+              survey: SmartGoalList(surveyId: activityId, state: 0)),
+        );
+      },
+    );
   }
 
   void _checkUserReferralCode() async {
-    BranchioLinkConfig.instance.createShareReferralLink();
+    // Pre-builds the share link in the background. It needs the signed-in
+    // user and throws when Branch fails; nothing here waits for it, so a
+    // failure is recorded instead of escaping as an uncaught error. Share
+    // screens then read a null shareLink, the same as when Branch failed
+    // before.
+    if (AppSettings.userInfo != null) {
+      BranchioLinkConfig.instance
+          .createShareReferralLink()
+          .catchError((Object e, StackTrace s) {
+        TrackingManager.recordError(e, s);
+      });
+    }
     ReferralCodeTemp? referralCodeData = await AppStorages.getReferralCode();
     if (referralCodeData != null) {
       AppStorages.removeReferralCode();
@@ -421,20 +482,8 @@ class _TabbarControllerState extends State<TabbarController>
       _bottomTabbarKey.currentState?.setPage(targetIndex);
     }
     if (notifyName == Const.UPDATE_SUBSCRIPTION) {
-      BotToast.showLoading();
-      await UserClient().fetchUser().then((value) {
-        BotToast.closeAllLoading();
-        // Rebuild tabs with updated user info
-        setState(() {
-          tabs = [
-            HomeController(sharedCode: widget.sharedCode),
-            _buildProgramTab(),
-            MyPlanPage(index: 0),
-            Conversations(),
-            _buildStoreTab(),
-          ];
-        });
-      });
+      await _reloadUserAndTabs(showLoading: true);
+      if (!mounted) return;
 
       NavigationUtil.popToFirst(context);
 
@@ -475,35 +524,12 @@ class _TabbarControllerState extends State<TabbarController>
       // second time. This notifyName is only ever fired from
       // home_v2.dart's _pullToRefresh() and calendar_page.dart — neither
       // needs the broader broadcast on top of the tabs rebuild here.
-      await UserClient().fetchUser(skipNotifiUI: true).then((value) {
-        // Rebuild tabs with updated user info
-        setState(() {
-          tabs = [
-            HomeController(sharedCode: widget.sharedCode),
-            _buildProgramTab(),
-            MyPlanPage(index: 0),
-            Conversations(),
-            _buildStoreTab(),
-          ];
-        });
-      });
+      await _reloadUserAndTabs(skipNotifiUI: true);
     }
 
     if (notifyName == 'subscription_back_to_home') {
-      BotToast.showLoading();
-      await UserClient().fetchUser().then((value) {
-        BotToast.closeAllLoading();
-        // Rebuild tabs with updated user info
-        setState(() {
-          tabs = [
-            HomeController(sharedCode: widget.sharedCode),
-            _buildProgramTab(),
-            MyPlanPage(index: 0),
-            Conversations(),
-            _buildStoreTab(),
-          ];
-        });
-      });
+      await _reloadUserAndTabs(showLoading: true);
+      if (!mounted) return;
 
       Navigator.of(context, rootNavigator: true).pushNamedAndRemoveUntil(
         NavigatorName.tabbar,
@@ -539,6 +565,7 @@ class _TabbarControllerState extends State<TabbarController>
       // Check phone validation when programmatically navigating to home tab
       final shouldShow =
           await PhoneValidationManager.shouldShowPhoneValidation();
+      if (!mounted) return;
       if (index == TabBarType.home.index && shouldShow) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (!mounted) return;
@@ -547,8 +574,19 @@ class _TabbarControllerState extends State<TabbarController>
       }
     }
     _lastIndex = index;
-    pageController!.jumpToPage(index);
+    _pageJumper.jumpTo(index);
+  }
+
+  void _onPageJumped(int index, {required bool deferred}) {
     TabbarRouteState.currentIndex = index;
+    // A jump requested before the first frame (deep link, notification)
+    // came while the bottom bar was not built, so the caller's
+    // `_bottomTabbarKey.currentState?.setPage(...)` did nothing. Move the bar
+    // through its index (didUpdateWidget) rather than setPage, which would
+    // fire onTap again.
+    if (deferred && index != _initialPage) {
+      setState(() => _initialPage = index);
+    }
   }
 
   @override
