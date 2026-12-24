@@ -66,6 +66,9 @@ class FirebaseRemoteSetting {
   // HomeDailyCareConfig in lib/src/widget/home/home_remote_config.dart.
   String _homeBenefitShortcuts = '';
   String _homeDailyCareConfig = '';
+  // New DiaB booking flow (lib/src/widget/booking_v2). Off by default: the
+  // Docosan flow stays until the force update retires it.
+  bool _bookingV2Enabled = false;
 
   String get appStoreVersion => _appStoreVersion;
   String get playStoreVersion => _playStoreVersion;
@@ -87,6 +90,7 @@ class FirebaseRemoteSetting {
   String get bookingSpecialtyList => _bookingSpecialtyList;
   String get homeBenefitShortcuts => _homeBenefitShortcuts;
   String get homeDailyCareConfig => _homeDailyCareConfig;
+  bool get bookingV2Enabled => _bookingV2Enabled;
 
   Future<void> init({Duration timeout = const Duration(seconds: 10)}) async {
     // Get local settings
@@ -130,6 +134,8 @@ class FirebaseRemoteSetting {
       "BOOKING_SPECIALTY_LIST": defaultBookingSpecialtyList,
       "HOME_BENEFIT_SHORTCUTS": localSetting["HOME_BENEFIT_SHORTCUTS"] ?? '',
       "HOME_DAILY_CARE_CONFIG": localSetting["HOME_DAILY_CARE_CONFIG"] ?? '',
+      "BOOKING_V2_ENABLED":
+          bool.tryParse(localSetting["BOOKING_V2_ENABLED"] ?? '') ?? false,
       }).timeout(const Duration(seconds: 5));
     } catch (e, s) {
       TrackingManager.recordError(e, s);
@@ -204,6 +210,7 @@ class FirebaseRemoteSetting {
     _benefitAtHomeInfo = remoteConfig.getString('BENEFIT_AT_HOME_INFO');
     _homeBenefitShortcuts = remoteConfig.getString('HOME_BENEFIT_SHORTCUTS');
     _homeDailyCareConfig = remoteConfig.getString('HOME_DAILY_CARE_CONFIG');
+    _bookingV2Enabled = remoteConfig.getBool('BOOKING_V2_ENABLED');
   }
 
   /// Re-fetches Remote Config (throttled by `minimumFetchInterval`) and

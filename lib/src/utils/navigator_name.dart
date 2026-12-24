@@ -221,5 +221,10 @@ class NavigatorName {
   static const String benefit_medication_order_detail = '/benefit_medication_order_detail';
   static const String benefit_partner_intro = '/benefit_partner_intro';
   static const String benefit_my_voucher = '/benefit_my_voucher';
+
+  // New DiaB booking flow (behind Remote Config BOOKING_V2_ENABLED).
+  static const String booking_v2 = '/booking_v2';
+  static const String booking_v2_appointments = '/booking_v2/appointments';
+  static const String booking_v2_appointment = '/booking_v2/appointment';
 }
 

@@ -217,4 +217,18 @@ class AppColors {
   static const homeKpiEmptyShadow = Color(0x2401645A);
   static const specialtyCircleTop = Color(0xFFF6FCFA);
   static const specialtyCircleBottom = Color(0xFFE0F3EF);
+
+  // Booking v2 (Figma Masterfile_Design, Booking - Online)
+  static const bookingStatusInfoBg = Color(0xFFE1ECFF);
+  static const bookingStatusSuccessBg = Color(0xFFE8F9EE);
+  static const bookingStatusSuccessText = Color(0xFF12823A);
+  static const bookingStatusWarningBg = Color(0xFFFFF5D6);
+  static const bookingStatusNeutralBg = Color(0xFFECF0F0);
+  static const bookingDangerBorder = Color(0xFFF5C2C2);
+  static const bookingReasonCardBg = Color(0xFFFFFAEB);
+  static const bookingReasonCardBorder = Color(0xFFFFE9B3);
+  static const bookingReasonCardText = Color(0xFF8F5E1E);
+  static const bookingWarningIconBg = Color(0xFFFFF5B6);
+  static const bookingSkeleton = Color(0xFFE7EEEE);
+  static const bookingDisabledText = Color(0xFF8A9293);
 }

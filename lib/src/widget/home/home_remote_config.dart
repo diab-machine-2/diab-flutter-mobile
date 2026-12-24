@@ -11,6 +11,7 @@ class HomeDailyCareSlug {
   static const healthProfile = 'ho-so-suc-khoe';
   static const atClinic = 'kham-tai-phong-kham';
   static const telemedicine = 'kham-tu-xa';
+  static const appointments = 'lich-hen';
   static const labTest = 'dat-xet-nghiem';
   static const buyMedicine = 'mua-thuoc';
   static const medicineReminder = 'nhac-lich-uong-thuoc';
@@ -28,6 +29,7 @@ class HomeDailyCareSlug {
     healthProfile,
     atClinic,
     telemedicine,
+    appointments,
     labTest,
     buyMedicine,
     medicineReminder,
@@ -92,6 +94,7 @@ class HomeDailyCareConfig {
     HomeDailyCareSlug.labTest,
     HomeDailyCareSlug.buyMedicine,
     HomeDailyCareSlug.atClinic,
+    HomeDailyCareSlug.appointments,
   ];
 
   final List<String> gridNoBundle;

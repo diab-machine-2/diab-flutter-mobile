@@ -205,6 +205,9 @@ class HomeUtilityData {
   /// Shorter label for the Home grid tile; falls back to [title].
   final String? gridTitle;
 
+  /// Passed to the route [navigatorName] opens.
+  final Object? arguments;
+
   HomeUtilityData({
     required this.icon,
     required this.title,
@@ -212,5 +215,6 @@ class HomeUtilityData {
     required this.slug,
     this.subtitle,
     this.gridTitle,
+    this.arguments,
   });
 }

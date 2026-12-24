@@ -6,9 +6,11 @@ import 'package:medical/res/R.dart';
 import 'package:medical/src/app_setting/app_sharing.dart';
 import 'package:medical/src/app_setting/branchio_link_config.dart';
 import 'package:medical/src/app_setting/firebase_remote_config.dart';
+import 'package:medical/src/model/response/booking/booking_catalog.dart';
 import 'package:medical/src/model/response/my_benefit_response.dart';
 import 'package:medical/src/utils/app_log.dart';
 import 'package:medical/src/utils/navigator_name.dart';
+import 'package:medical/src/widget/booking_v2/booking_v2_flag.dart';
 import 'package:medical/src/widget/home/home_remote_config.dart';
 import 'package:medical/src/widget/home/schema/home_schema.dart';
 
@@ -48,7 +50,10 @@ class HomeDailyCareCatalog {
           title: R.string.kham_tai_phong_kham.tr(),
           subtitle: R.string.home_benefit_at_clinic_desc.tr(),
           slug: slug,
-          navigatorName: NavigatorName.booking_clinic,
+          navigatorName: isBookingV2Enabled()
+              ? NavigatorName.booking_v2
+              : NavigatorName.booking_clinic,
+          arguments: isBookingV2Enabled() ? {'mode': BookingMode.offline} : null,
         );
       case HomeDailyCareSlug.telemedicine:
         return HomeUtilityData(
@@ -56,7 +61,20 @@ class HomeDailyCareCatalog {
           title: R.string.kham_tu_xa.tr(),
           subtitle: R.string.home_benefit_telemedicine_desc.tr(),
           slug: slug,
-          navigatorName: NavigatorName.booking_doctor,
+          navigatorName: isBookingV2Enabled()
+              ? NavigatorName.booking_v2
+              : NavigatorName.booking_doctor,
+          arguments: isBookingV2Enabled() ? {'mode': BookingMode.online} : null,
+        );
+      case HomeDailyCareSlug.appointments:
+        // Lists new-flow appointments only, so it comes and goes with the flag.
+        if (!isBookingV2Enabled()) return null;
+        return HomeUtilityData(
+          icon: R.icons.ic_ti_lich_nhac_nho,
+          title: R.string.benefit_calendar.tr(),
+          subtitle: R.string.home_daily_care_desc_appointments.tr(),
+          slug: slug,
+          navigatorName: NavigatorName.booking_v2_appointments,
         );
       case HomeDailyCareSlug.labTest:
         return HomeUtilityData(
@@ -172,7 +190,7 @@ class HomeDailyCareNavigator {
         return;
     }
     if (routeName.startsWith('/')) {
-      Navigator.pushNamed(context, routeName);
+      Navigator.pushNamed(context, routeName, arguments: item.arguments);
       return;
     }
     Console.log('missing handler for routeName: $routeName');

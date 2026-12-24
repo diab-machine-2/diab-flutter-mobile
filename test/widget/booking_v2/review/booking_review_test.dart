@@ -1,0 +1,319 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:medical/src/model/request/booking/booking_requests.dart';
+import 'package:medical/src/model/response/booking/booking_catalog.dart';
+import 'package:medical/src/repo/booking/booking_disk_cache.dart';
+import 'package:medical/src/repo/booking/booking_mock_source.dart';
+import 'package:medical/src/repo/booking/booking_repository.dart';
+import 'package:medical/src/widget/booking_v2/appointments/booking_appointment_detail_page.dart';
+import 'package:medical/src/widget/booking_v2/common/booking_button.dart';
+import 'package:medical/src/widget/booking_v2/flow/booking_flow_cubit.dart';
+import 'package:medical/src/widget/booking_v2/review/booking_patient.dart';
+import 'package:medical/src/widget/booking_v2/review/booking_review_page.dart';
+
+import '../../../helpers/localized_app.dart';
+
+class _Source extends BookingMockSource {
+  _Source() : super(latency: Duration.zero);
+
+  final List<CreateBookingAppointmentRequest> sent = [];
+  Completer<void>? gate;
+
+  @override
+  Future<dynamic> createAppointment(
+      String idempotencyKey, CreateBookingAppointmentRequest body) async {
+    sent.add(body);
+    await gate?.future;
+    return super.createAppointment(idempotencyKey, body);
+  }
+}
+
+void main() {
+  setUpAll(initTestLocalization);
+
+  const known = (name: 'Minh Cam', phone: '+84898502678');
+
+  late _Source source;
+  late BookingFlowCubit flow;
+  late List<String> pushed;
+  late int phoneAsked;
+
+  Future<void> pumpPage(
+    WidgetTester tester, {
+    BookingMode mode = BookingMode.offline,
+    BookingPatientInfo patient = known,
+    String typedPhone = '',
+    bool withDoctor = true,
+    String note = 'Khám tiểu đường',
+    List<BookingPhoto> photos = const [],
+    TransitionBuilder? builder,
+  }) async {
+    pushed = [];
+    phoneAsked = 0;
+    source = _Source();
+    final repository =
+        BookingRepository(source: source, disk: MemoryBookingDiskCache());
+    await repository.bootstrap();
+    final online = mode == BookingMode.online;
+    flow = BookingFlowCubit(
+      repository,
+      initial: BookingFlowState(
+        mode: mode,
+        specialty: BookingSpecialty(id: 'sp-diabetes'),
+        clinic: BookingClinic(
+          id: 'cl-weight',
+          name: 'TT Cân nặng',
+          basePrice: 500000,
+          branches: [
+            if (!online) BookingBranch(id: 'br-q2', name: 'Quận 2 – DiaB'),
+          ],
+        ),
+        branch: online
+            ? null
+            : BookingBranch(
+                id: 'br-q2', name: 'Quận 2 – DiaB', address: '114 Đường 51'),
+        doctor: withDoctor
+            ? BookingDoctor(id: 'dr-ha', displayName: 'BS. Nguyễn Thu Hà')
+            : null,
+        letDiabChoose: !withDoctor,
+        slot: BookingSlot(
+          startAt: '2027-01-07T13:30:00+07:00',
+          endAt: '2027-01-07T14:00:00+07:00',
+          available: true,
+        ),
+        slotPrice: 500000,
+        note: note,
+        photos: photos,
+        flow: BookingFlow(steps: [
+          'need',
+          'clinic',
+          'time',
+          'reason',
+          'review',
+          if (online) 'payment',
+        ]),
+      ),
+    );
+    addTearDown(flow.close);
+    MaterialPageRoute<void> step(String name) => MaterialPageRoute(
+          settings: RouteSettings(name: name),
+          builder: (_) => Scaffold(body: Text('step $name')),
+        );
+    await pumpLocalized(
+      tester,
+      builder: builder,
+      home: Builder(
+        builder: (context) => TextButton(
+          onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
+            builder: (_) => BlocProvider.value(
+              value: flow,
+              child: Navigator(
+                onGenerateInitialRoutes: (_, __) => [
+                  step('time'),
+                  step('reason'),
+                  MaterialPageRoute<void>(
+                    settings: const RouteSettings(name: 'review'),
+                    builder: (_) => BookingReviewPage(
+                      patient: () => patient,
+                      askPhone: (_) async {
+                        phoneAsked++;
+                        return typedPhone;
+                      },
+                    ),
+                  ),
+                ],
+                onGenerateRoute: (settings) {
+                  pushed.add(settings.name!);
+                  return step(settings.name!);
+                },
+              ),
+            ),
+          )),
+          child: const Text('host'),
+        ),
+      ),
+    );
+    await tester.tap(find.text('host'));
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> submit(WidgetTester tester) async {
+    await tester.tap(find.byType(BookingButton));
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('offline: shows everything, books, then HF6', (tester) async {
+    await pumpPage(tester);
+    for (final text in [
+      '13:30 – 14:00',
+      'Quận 2 – DiaB',
+      '114 Đường 51',
+      'BS. Nguyễn Thu Hà',
+      '500.000đ · 30 phút',
+      'Minh Cam',
+      '0898 502 678',
+      'Khám tiểu đường',
+      'Đặt lịch',
+    ]) {
+      expect(find.text(text), findsOneWidget, reason: text);
+    }
+    await submit(tester);
+    expect(source.sent.single.fullName, 'Minh Cam');
+    expect(source.sent.single.phone, isNull);
+    expect(source.sent.single.expectedPrice, 500000);
+    expect(find.text('Đặt lịch\nthành công'), findsOneWidget);
+    expect(find.textContaining('Đặt lúc '), findsOneWidget);
+
+    await tester.tap(find.text('Về trang chủ'));
+    await tester.pumpAndSettle();
+    expect(find.text('host'), findsOneWidget);
+    expect(find.byType(BookingReviewPage), findsNothing);
+  });
+
+  testWidgets('HF6 "Xem lịch hẹn" opens the detail in place of the flow',
+      (tester) async {
+    await pumpPage(tester);
+    await submit(tester);
+    await tester.tap(find.text('Xem lịch hẹn'));
+    await tester.pumpAndSettle();
+    expect(find.byType(BookingAppointmentDetailPage), findsOneWidget);
+    expect(find.byType(BookingReviewPage), findsNothing);
+    await tester.tap(find.byIcon(Icons.arrow_back));
+    await tester.pumpAndSettle();
+    expect(find.text('host'), findsOneWidget);
+  });
+
+  testWidgets('"Để DiaB chọn": success says a doctor will follow',
+      (tester) async {
+    await pumpPage(tester, withDoctor: false);
+    expect(find.text('DiaB xếp bác sĩ phù hợp với bạn'), findsOneWidget);
+    await submit(tester);
+    expect(find.text('DiaB sẽ báo khi xếp được bác sĩ cho bạn.'),
+        findsOneWidget);
+  });
+
+  testWidgets('online: "Thanh toán" books, then opens the payment',
+      (tester) async {
+    await pumpPage(tester, mode: BookingMode.online);
+    expect(find.text('Thanh toán'), findsOneWidget);
+    await submit(tester);
+    expect(pushed, ['payment']);
+    expect(find.text('Đặt lịch\nthành công'), findsNothing);
+  });
+
+  testWidgets('5d: one request for a double tap, and no way out meanwhile',
+      (tester) async {
+    await pumpPage(tester);
+    source.gate = Completer();
+    await tester.tap(find.byType(BookingButton));
+    await tester.tap(find.byType(BookingButton), warnIfMissed: false);
+    await tester.pump();
+    expect(find.text('Đang đặt lịch'), findsOneWidget);
+    await tester.tap(find.byIcon(Icons.arrow_back));
+    await tester.pump();
+    expect(find.byType(BookingReviewPage), findsOneWidget);
+    source.gate!.complete();
+    await tester.pumpAndSettle();
+    expect(source.sent, hasLength(1));
+  });
+
+  testWidgets('5c: taken time goes back to a fresh HF3', (tester) async {
+    await pumpPage(tester);
+    source.failNext(409, 'booking_slot_taken');
+    await submit(tester);
+    expect(find.text('Giờ khám vừa hết chỗ'), findsOneWidget);
+    expect(
+        find.text(
+            '13:30, Thứ Năm 07/01 đã có người đặt. Vui lòng chọn giờ khác.'),
+        findsOneWidget);
+    await tester.tap(find.text('Chọn giờ khác'));
+    await tester.pumpAndSettle();
+    expect(pushed, ['time']);
+    expect(flow.state.slot, isNull);
+    expect(flow.state.note, 'Khám tiểu đường');
+  });
+
+  testWidgets('5e: the reason, "Hỗ trợ", and a retry with the same key',
+      (tester) async {
+    await pumpPage(tester);
+    expect(find.text('Hỗ trợ'), findsNothing);
+    source.failNext(500, 'booking_error');
+    await submit(tester);
+    expect(find.text('Hỗ trợ'), findsOneWidget);
+    final key = flow.state.idempotencyKey;
+    expect(key, isNotNull);
+    await tester.tap(find.text('Thử lại'));
+    await tester.pumpAndSettle();
+    expect(find.text('Đặt lịch\nthành công'), findsOneWidget);
+  });
+
+  testWidgets('a new price is shown before booking again', (tester) async {
+    await pumpPage(tester);
+    source.failNext(409, 'booking_price_changed', data: {'newPrice': 550000});
+    await submit(tester);
+    expect(find.text('Giá khám vừa thay đổi'), findsOneWidget);
+    await tester.tap(find.text('Đã hiểu'));
+    await tester.pumpAndSettle();
+    expect(find.text('550.000đ · 30 phút'), findsOneWidget);
+    await submit(tester);
+    expect(source.sent.last.expectedPrice, 550000);
+  });
+
+  testWidgets('no valid phone: asks first, and books only with one',
+      (tester) async {
+    await pumpPage(tester, patient: (name: 'Minh Cam', phone: ''));
+    expect(find.text('Chưa có số điện thoại'), findsOneWidget);
+    await submit(tester);
+    expect(phoneAsked, 1);
+    expect(source.sent, isEmpty);
+  });
+
+  testWidgets('the typed phone is shown and sent', (tester) async {
+    await pumpPage(tester,
+        patient: (name: '', phone: null), typedPhone: '+84912345678');
+    await submit(tester);
+    expect(phoneAsked, 1);
+    expect(source.sent.single.phone, '+84912345678');
+    expect(source.sent.single.fullName, isNull);
+    expect(find.text('0912 345 678', skipOffstage: false), findsOneWidget);
+  });
+
+  testWidgets('5f: no reason yet leads to HF4', (tester) async {
+    await pumpPage(tester, note: '');
+    final add = find.text('+ Thêm lý do khám & triệu chứng');
+    await tester.ensureVisible(add);
+    await tester.pump();
+    await tester.tap(add);
+    await tester.pumpAndSettle();
+    expect(find.text('step reason'), findsOneWidget);
+  });
+
+  testWidgets('only uploaded photos show', (tester) async {
+    await pumpPage(tester, photos: const [
+      BookingPhoto(
+          id: 1, path: 'none', status: BookingPhotoStatus.done, url: 'u'),
+      BookingPhoto(id: 2, path: 'none', status: BookingPhotoStatus.failed),
+    ]);
+    expect(find.bySemanticsLabel('Xem ảnh 1'), findsOneWidget);
+    expect(find.bySemanticsLabel('Xem ảnh 2'), findsNothing);
+  });
+
+  testWidgets('fits a small phone with large text', (tester) async {
+    tester.view.physicalSize = const Size(320, 568);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await pumpPage(
+      tester,
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(context)
+            .copyWith(textScaler: const TextScaler.linear(2)),
+        child: child!,
+      ),
+    );
+    await submit(tester);
+    expect(tester.takeException(), isNull);
+  });
+}

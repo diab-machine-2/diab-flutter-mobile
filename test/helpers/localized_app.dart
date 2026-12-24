@@ -22,6 +22,7 @@ Future<void> pumpLocalized(
   WidgetTester tester, {
   Widget? home,
   TransitionBuilder? builder,
+  RouteFactory? onGenerateRoute,
   Locale locale = const Locale('vi'),
 }) async {
   await tester.runAsync(() async {
@@ -39,6 +40,7 @@ Future<void> pumpLocalized(
             supportedLocales: context.supportedLocales,
             localizationsDelegates: context.localizationDelegates,
             builder: builder,
+            onGenerateRoute: onGenerateRoute,
             home: home ?? const SizedBox(),
           ),
         ),

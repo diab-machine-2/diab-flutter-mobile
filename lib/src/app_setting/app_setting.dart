@@ -16,6 +16,7 @@ import 'package:medical/src/repo/login/login_client.dart';
 import 'package:medical/src/utils/app_log.dart';
 import 'package:medical/src/utils/const.dart';
 import 'package:medical/src/utils/navigator_name.dart';
+import 'package:medical/src/repo/booking/booking_repository.dart';
 import 'package:medical/src/widget/calendar/calendar_booking_cubit.dart';
 import 'package:medical/src/widget/helper/http_helper.dart';
 import 'package:medical/src/widget/home/fliter_enum.dart';
@@ -595,6 +596,8 @@ class AppSettings {
       // below can throw and skip it — otherwise the next account to log in
       // on this device first-paints the previous user's bundle state.
       await deleteHomeData();
+      // Same reason: cached appointments belong to this account.
+      await BookingRepository.instance.clearUserData();
       await FetchClient().checkNetwork();
       // Clear Branch user identity so future deep links are attributed correctly
       FlutterBranchSdk.logout();

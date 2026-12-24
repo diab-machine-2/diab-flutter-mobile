@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 import 'package:medical/src/model/request/SelectRoadmapRequest.dart';
 import 'package:medical/src/model/request/add_exercise_request.dart';
+import 'package:medical/src/model/request/booking/booking_requests.dart';
 import 'package:medical/src/model/request/booking_success_request.dart';
 import 'package:medical/src/model/request/create_calendar_request.dart';
 import 'package:medical/src/model/request/delete_calendar_request.dart';
@@ -751,4 +752,92 @@ abstract class AppApi {
   @DELETE("App/UserBundleOrders/my-benefit/booking-use/{appointmentId}")
   Future<CommonResponse> benefitBookingRefund(
       @Path("appointmentId") String appointmentId);
+
+  // BookingApp — new DiaB booking flow (BE doc "API đặt khám cho app").
+  // Each returns the raw `{ meta, data }` envelope: BookingRepository parses
+  // `data`, caches the JSON on disk and reads `error.code` on failures.
+  @GET("App/BookingApp/bootstrap")
+  Future<dynamic> bookingBootstrap();
+
+  @GET("App/BookingApp/specialties")
+  Future<dynamic> bookingSpecialties({@Query("mode") String? mode});
+
+  @GET("App/BookingApp/clinics")
+  Future<dynamic> bookingClinics({
+    @Query("specialtyId") String? specialtyId,
+    @Query("mode") String? mode,
+  });
+
+  @GET("App/BookingApp/clinics/{id}")
+  Future<dynamic> bookingClinic(@Path("id") String id);
+
+  @GET("App/BookingApp/doctors")
+  Future<dynamic> bookingDoctors({
+    @Query("clinicId") String? clinicId,
+    @Query("mode") String? mode,
+    @Query("branchId") String? branchId,
+    @Query("specialtyId") String? specialtyId,
+  });
+
+  @GET("App/BookingApp/doctors/{id}")
+  Future<dynamic> bookingDoctor(@Path("id") String id);
+
+  @GET("App/BookingApp/slots")
+  Future<dynamic> bookingSlots({
+    @Query("clinicId") required String clinicId,
+    @Query("mode") required String mode,
+    @Query("branchId") String? branchId,
+    @Query("doctorId") String? doctorId,
+    @Query("from") String? from,
+    @Query("days") int? days,
+    @Query("excludeAppointmentId") String? excludeAppointmentId,
+  });
+
+  @GET("App/BookingApp/flow")
+  Future<dynamic> bookingFlow({
+    @Query("mode") String? mode,
+    @Query("specialtyId") String? specialtyId,
+    @Query("clinicId") String? clinicId,
+  });
+
+  @POST("App/BookingApp/appointments")
+  Future<dynamic> bookingCreateAppointment(
+    @Header("Idempotency-Key") String idempotencyKey,
+    @Body() CreateBookingAppointmentRequest body,
+  );
+
+  @GET("App/BookingApp/appointments")
+  Future<dynamic> bookingAppointments({
+    @Query("tab") String? tab,
+    @Query("cursor") String? cursor,
+  });
+
+  @GET("App/BookingApp/appointments/{id}")
+  Future<dynamic> bookingAppointment(@Path("id") String id);
+
+  @POST("App/BookingApp/appointments/{id}/reschedule")
+  Future<dynamic> bookingReschedule(
+    @Path("id") String id,
+    @Body() RescheduleBookingRequest body,
+  );
+
+  @POST("App/BookingApp/appointments/{id}/cancel")
+  Future<dynamic> bookingCancel(
+    @Path("id") String id,
+    @Body() CancelBookingRequest body,
+  );
+
+  @POST("App/BookingApp/appointments/{id}/payment-url")
+  Future<dynamic> bookingPaymentUrl(@Path("id") String id);
+
+  @GET("App/BookingApp/appointments/{id}/payment")
+  Future<dynamic> bookingPaymentState(@Path("id") String id);
+
+  /// Photos of HF4: the answer's URL goes to `photoUrls`.
+  @MultiPart()
+  @POST("App/Image/Upload")
+  Future<dynamic> bookingUploadImage(
+    @Part(name: "images") List<MultipartFile> images, {
+    @SendProgress() ProgressCallback? onSendProgress,
+  });
 }

@@ -7,7 +7,11 @@ import 'package:medical/src/model/repository/weight_repository.dart';
 import 'package:medical/src/model/bcb_campaign/bcb_exam_result_model.dart';
 import 'package:medical/src/model/bcb_campaign/bcb_partner_schedule_model.dart';
 import 'package:medical/src/model/bcb_campaign/bcb_selected_wish_slot.dart';
+import 'package:medical/src/model/response/booking/booking_catalog.dart';
 import 'package:medical/src/model/response/my_benefit_response.dart';
+import 'package:medical/src/widget/booking_v2/appointments/booking_appointment_detail_page.dart';
+import 'package:medical/src/widget/booking_v2/appointments/booking_appointment_list_page.dart';
+import 'package:medical/src/widget/booking_v2/booking_v2_flow_page.dart';
 import 'package:medical/src/utils/const.dart';
 import 'package:medical/src/widget/BloodSugar/widget/blood_sugar_image_capture.dart';
 import 'package:medical/src/widget/booking_clinic/booking_clinic_page.dart';
@@ -597,6 +601,43 @@ class AppRoutes {
               branchAddress: args['branchAddress'] as String?,
             ),
           );
+          break;
+        }
+
+      case NavigatorName.booking_v2:
+        {
+          // Each entry point opens one happy flow: `{'mode': BookingMode}`,
+          // plus `specialtyId` / `clinicId` from a specialty or clinic page
+          // (those steps are then skipped).
+          final args = settings.arguments as Map<String, dynamic>?;
+          final mode = args?['mode'] as BookingMode?;
+          if (mode == null) break;
+          page = BookingV2FlowPage(
+            mode: mode,
+            specialtyId: args?['specialtyId'] as String?,
+            clinicId: args?['clinicId'] as String?,
+          );
+          break;
+        }
+
+      case NavigatorName.booking_v2_appointments:
+        {
+          // `{'withOrders': true}` from "Quyền lợi".
+          final args = settings.arguments as Map<String, dynamic>?;
+          page = BookingAppointmentListPage(
+            orderRepository:
+                args?['withOrders'] == true ? AppRepository() : null,
+          );
+          break;
+        }
+
+      case NavigatorName.booking_v2_appointment:
+        {
+          // `{'id': String}`, from a notification or a deep link.
+          final args = settings.arguments as Map<String, dynamic>?;
+          final id = args?['id'] as String?;
+          if (id == null) break;
+          page = BookingAppointmentDetailPage(id: id);
           break;
         }
 

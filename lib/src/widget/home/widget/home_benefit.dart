@@ -6,7 +6,8 @@ import 'package:medical/res/R.dart';
 import 'package:medical/src/app_setting/firebase_remote_config.dart';
 import 'package:medical/src/utils/const.dart';
 import 'package:medical/src/utils/navigator_name.dart';
-import 'package:medical/src/widget/benefit/benefit_booking_quota_gate.dart';
+import 'package:medical/src/widget/benefit/benefit_booking_entry.dart';
+import 'package:medical/src/widget/booking_v2/booking_v2_flag.dart';
 import 'package:medical/src/widget/home/home_daily_care.dart';
 import 'package:medical/src/widget/home/home_remote_config.dart';
 
@@ -32,16 +33,6 @@ class HomeBenefitSection extends StatelessWidget {
   /// the Figma defaults (AXON logo, "Chăm sóc sức khỏe nhân viên").
   final String? partnerLogoUrl;
   final String? description;
-
-  /// Checks the quota first so a user without bookings left is told right
-  /// away instead of after picking specialty, clinic and time.
-  Future<void> _openBooking(BuildContext context, String bookingType) async {
-    final allowed = await BenefitBookingQuotaGate.ensure(context,
-        atClinic: bookingType == Const.BENEFIT_BOOKING_AT_CLINIC);
-    if (!allowed || !context.mounted) return;
-    Navigator.pushNamed(context, NavigatorName.benefit_page,
-        arguments: {'bookingType': bookingType});
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -85,8 +76,8 @@ class HomeBenefitSection extends StatelessWidget {
                             ? R.string.home_benefit_book_clinic_desc.tr()
                             : R.string.home_benefit_at_clinic_desc.tr(),
                         primary: true,
-                        onTap: () => _openBooking(
-                            context, Const.BENEFIT_BOOKING_AT_CLINIC),
+                        onTap: () => openBenefitBooking(context,
+                            bookingType: Const.BENEFIT_BOOKING_AT_CLINIC),
                       ),
                     ),
                     const SizedBox(width: 10),
@@ -96,8 +87,8 @@ class HomeBenefitSection extends StatelessWidget {
                         title: R.string.kham_tu_xa.tr(),
                         subtitle: R.string.home_benefit_telemedicine_desc.tr(),
                         primary: false,
-                        onTap: () => _openBooking(
-                            context, Const.BENEFIT_BOOKING_TELEMEDICINE),
+                        onTap: () => openBenefitBooking(context,
+                            bookingType: Const.BENEFIT_BOOKING_TELEMEDICINE),
                       ),
                     ),
                   ],
@@ -255,8 +246,13 @@ class HomeBenefitSection extends StatelessWidget {
         return _Shortcut(
           R.icons.ic_ti_dat_lich_kham,
           R.string.benefit_calendar.tr(),
-          (context) => Navigator.pushNamed(
-              context, NavigatorName.benefit_appointment_history),
+          // New flow: its appointments, plus medicine and lab test orders.
+          (context) => isBookingV2Enabled()
+              ? Navigator.pushNamed(
+                  context, NavigatorName.booking_v2_appointments,
+                  arguments: {'withOrders': true})
+              : Navigator.pushNamed(
+                  context, NavigatorName.benefit_appointment_history),
         );
       case HomeBenefitShortcutSlug.buyMedicine:
         return _Shortcut(

@@ -2,7 +2,10 @@ import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_observer/Observable.dart';
 import 'package:medical/res/R.dart';
+import 'package:medical/src/model/response/booking/booking_catalog.dart';
 import 'package:medical/src/utils/const.dart';
+import 'package:medical/src/utils/navigator_name.dart';
+import 'package:medical/src/widget/booking_v2/booking_v2_flag.dart';
 import 'package:medical/src/widget/dsmes_appointment/dsmes_appointment_page.dart';
 
 import '../bloodpressure_result.dto.dart';
@@ -27,6 +30,11 @@ class AIHelpButton extends StatelessWidget {
       Observable.instance
           .notifyObservers([], notifyName: Const.NAVIGATE_TO_CHAT_TAB);
     } else if (_isHighPressure) {
+      if (isBookingV2Enabled()) {
+        Navigator.of(context).pushNamed(NavigatorName.booking_v2,
+            arguments: {'mode': BookingMode.online});
+        return;
+      }
       // Redirect ‘Tư vấn sống khoẻ’ (PSC Booking Online 816, màn hình chọn nhu cầu tư vấn)
       Navigator.of(context).push(
         MaterialPageRoute(

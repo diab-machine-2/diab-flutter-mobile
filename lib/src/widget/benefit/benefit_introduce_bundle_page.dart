@@ -15,6 +15,7 @@ import 'package:medical/src/widget/home/widget/home_support_functions.dart';
 import 'package:medical/src/widgets/gap_widget.dart';
 import 'package:medical/src/widgets/shimmer_box.dart';
 import 'benefit_availability_guard.dart';
+import 'benefit_booking_entry.dart';
 import 'benefit_booking_quota_gate.dart';
 import 'benefit_introduce_bundle_cubit.dart';
 
@@ -887,15 +888,11 @@ class _BenefitIntroduceBundlePageState
         }
         // The item's own counter can lag behind the server (a booking made on
         // another device), so ask `booking-check` before opening the flow.
-        final allowed = await BenefitBookingQuotaGate.ensure(context,
-            atClinic: mappedBookingType == Const.BENEFIT_BOOKING_AT_CLINIC,
-            showViewBenefits: false);
-        if (!allowed || !context.mounted) return;
-        Navigator.pushNamed(
+        await openBenefitBooking(
           context,
-          NavigatorName.benefit_page,
-          arguments: {
-            'bookingType': mappedBookingType,
+          bookingType: mappedBookingType,
+          showViewBenefits: false,
+          itemArguments: {
             'specialtyName': item.specialtyName,
             'specialtyId': item.specialtyId,
             'clinicId': item.clinicId,
