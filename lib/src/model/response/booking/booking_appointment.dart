@@ -117,6 +117,49 @@ class BookingAttachment {
       _$BookingAttachmentFromJson(json);
 }
 
+/// The Zoom room of an online visit.
+@JsonSerializable(createToJson: false)
+class BookingVideo {
+  BookingVideo({
+    this.status,
+    this.canJoin = false,
+    this.joinUrl,
+    this.meetingId,
+    this.password,
+  });
+
+  /// `waiting_doctor` (the rest is null then) | `opened`. For reading only:
+  /// [canJoin] decides.
+  final String? status;
+
+  /// The server says when the room can be entered; never compute it here.
+  final bool canJoin;
+  final String? joinUrl;
+  final String? meetingId;
+  final String? password;
+
+  /// What the Zoom SDK joins with: [meetingId], else the one in [joinUrl]
+  /// (`https://zoom.us/j/<number>?pwd=...`). Null when neither has one.
+  String? get meetingNumber {
+    final id = (meetingId ?? '').replaceAll(RegExp(r'[\s-]'), '');
+    if (RegExp(r'^\d+$').hasMatch(id)) return id;
+    return RegExp(r'/(?:j|w|join)/(\d+)').firstMatch(joinUrl ?? '')?.group(1);
+  }
+
+  /// Empty for a room without one.
+  String get passcode {
+    final own = password ?? '';
+    if (own.isNotEmpty) return own;
+    return Uri.tryParse(joinUrl ?? '')?.queryParameters['pwd'] ?? '';
+  }
+
+  /// The room is open and the app knows how to enter it.
+  bool get isOpen => canJoin && meetingNumber != null;
+
+  factory BookingVideo.fromJson(Map<String, dynamic> json) =>
+      _$BookingVideoFromJson(json);
+}
+
 /// One appointment, as the list, the detail and every write return it, so
 /// a write's response replaces the cached copy without another request.
 @JsonSerializable(createToJson: false)
@@ -147,6 +190,7 @@ class BookingAppointment {
     this.cancelCode,
     this.cancelReasonCode,
     this.cancelReason,
+    this.video,
     this.serverTime,
   });
 
@@ -197,10 +241,10 @@ class BookingAppointment {
 
   /// The customer's note, or the whole reason when there is no code.
   final String? cancelReason;
-  final String? serverTime;
 
-  // `video` is always null until BE phase 4 (signed join, doc A13): add it
-  // then instead of guessing its shape now.
+  /// Online visits only, once the server has made their room.
+  final BookingVideo? video;
+  final String? serverTime;
 
   factory BookingAppointment.fromJson(Map<String, dynamic> json) =>
       _$BookingAppointmentFromJson(json);

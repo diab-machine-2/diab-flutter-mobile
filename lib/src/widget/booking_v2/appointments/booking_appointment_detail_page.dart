@@ -32,6 +32,7 @@ import 'booking_appointment_view.dart';
 import 'booking_cancel_sheet.dart';
 import 'booking_device_calendar.dart';
 import 'booking_hold_countdown.dart';
+import 'booking_join_room.dart';
 import 'booking_new_booking.dart';
 import 'booking_reschedule_page.dart';
 
@@ -77,6 +78,7 @@ class _DetailView extends StatefulWidget {
 class _DetailViewState extends State<_DetailView> {
   late final AppLifecycleListener _lifecycle;
   Timer? _recheck;
+  late final Timer _roomPoll;
 
   BookingRepository get _repository => widget.repository;
   BookingAppointmentDetailCubit get _cubit =>
@@ -87,6 +89,7 @@ class _DetailViewState extends State<_DetailView> {
     super.initState();
     // The clinic may have moved it on (Đang khám, Đã khám) meanwhile.
     _lifecycle = AppLifecycleListener(onResume: () => _cubit.load());
+    _roomPoll = Timer.periodic(bookingRoomPollInterval, (_) => _pollRoom());
     _loadConfig();
   }
 
@@ -95,6 +98,20 @@ class _DetailViewState extends State<_DetailView> {
     if (_repository.cachedBootstrap != null) return;
     await _repository.bootstrap();
     if (mounted) setState(() {});
+  }
+
+  /// Lights "Vào phòng khám" up without the user pulling to refresh. Only
+  /// while this page is what the user looks at.
+  void _pollRoom() {
+    final state = _cubit.state;
+    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    if (state is! BookingAppointmentDetailLoaded ||
+        (lifecycle != null && lifecycle != AppLifecycleState.resumed) ||
+        !(ModalRoute.of(context)?.isCurrent ?? true) ||
+        !isWaitingForBookingRoom(state.appointment, _repository.clock)) {
+      return;
+    }
+    _cubit.load();
   }
 
   /// The server may give the time back a moment after the app's clock says so.
@@ -107,6 +124,7 @@ class _DetailViewState extends State<_DetailView> {
   @override
   void dispose() {
     _recheck?.cancel();
+    _roomPoll.cancel();
     _lifecycle.dispose();
     super.dispose();
   }
@@ -302,8 +320,10 @@ class _DetailViewState extends State<_DetailView> {
               name: a.clinic?.name, logoUrl: a.clinic?.logoUrl),
           title: a.clinic?.name ?? '',
           titleColor: R.color.accentColor,
-          below: before && a.status != BookingAppointmentStatus.waitingPayment
-              ? const _JoinRoom()
+          // Also while "Đang khám": the call dropped, or a late start.
+          below: a.status.isUpcoming &&
+                  a.status != BookingAppointmentStatus.waitingPayment
+              ? BookingJoinRoom(video: a.video)
               : null,
         )
       else
@@ -493,25 +513,6 @@ class _Notice extends StatelessWidget {
             ],
           ],
         ),
-      );
-}
-
-// TODO(VK): enable once the server sends `video` (BE phase 4); add "Kiểm tra
-// camera & mic" (VK1) below, and the button for "Đang khám".
-class _JoinRoom extends StatelessWidget {
-  const _JoinRoom();
-
-  @override
-  Widget build(BuildContext context) => Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          BookingButton(label: R.string.booking_join_room.tr()),
-          const SizedBox(height: 6),
-          Text(
-            R.string.booking_join_room_hint.tr(),
-            style: R.style.smallTextStyle.neutral3,
-          ),
-        ],
       );
 }
 

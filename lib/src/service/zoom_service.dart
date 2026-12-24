@@ -40,7 +40,7 @@ class ZoomService {
     );
   }
 
-  void launchZoomMeeting(String meetingID, String password) async {
+  Future<void> launchZoomMeeting(String meetingID, String password) async {
     bool ok = await grantPermission();
     if (!ok) {
       return;

@@ -46,6 +46,14 @@ BookingAttachment _$BookingAttachmentFromJson(Map<String, dynamic> json) =>
       thumbUrl: json['thumbUrl'] as String?,
     );
 
+BookingVideo _$BookingVideoFromJson(Map<String, dynamic> json) => BookingVideo(
+      status: json['status'] as String?,
+      canJoin: json['canJoin'] as bool? ?? false,
+      joinUrl: json['joinUrl'] as String?,
+      meetingId: json['meetingId'] as String?,
+      password: json['password'] as String?,
+    );
+
 BookingAppointment _$BookingAppointmentFromJson(Map<String, dynamic> json) =>
     BookingAppointment(
       id: json['id'] as String,
@@ -92,6 +100,9 @@ BookingAppointment _$BookingAppointmentFromJson(Map<String, dynamic> json) =>
       cancelCode: json['cancelCode'] as String?,
       cancelReasonCode: json['cancelReasonCode'] as String?,
       cancelReason: json['cancelReason'] as String?,
+      video: json['video'] == null
+          ? null
+          : BookingVideo.fromJson(json['video'] as Map<String, dynamic>),
       serverTime: json['serverTime'] as String?,
     );
 

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:add_2_calendar_new/add_2_calendar_new.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -8,6 +10,7 @@ import 'package:medical/src/repo/booking/booking_mock_source.dart';
 import 'package:medical/src/repo/booking/booking_repository.dart';
 import 'package:medical/src/widget/booking_v2/appointments/booking_appointment_detail_page.dart';
 import 'package:medical/src/widget/booking_v2/appointments/booking_device_calendar.dart';
+import 'package:medical/src/widget/booking_v2/appointments/booking_join_room.dart';
 import 'package:medical/src/widget/booking_v2/appointments/booking_reschedule_page.dart';
 import 'package:medical/src/widget/booking_v2/booking_v2_flow_page.dart';
 import 'package:medical/src/widget/booking_v2/common/booking_button.dart';
@@ -141,6 +144,111 @@ void main() {
     });
     expect(enabled(tester, 'Vào phòng khám'), isFalse);
     expect(find.text('ĐỊA ĐIỂM'), findsNothing);
+  });
+
+  group('online room', () {
+    const room = {
+      'status': 'opened',
+      'canJoin': true,
+      'joinUrl': 'https://zoom.us/j/81234567890?pwd=aBc.1',
+      'meetingId': '812 3456 7890',
+      'password': '123456',
+    };
+    const waiting = {
+      'status': 'waiting_doctor',
+      'canJoin': false,
+      'joinUrl': null,
+      'meetingId': null,
+      'password': null,
+    };
+    const confirmed = {
+      'status': 'CONFIRMED',
+      'statusLabel': 'Đã xác nhận',
+      'holdExpiresAt': null,
+    };
+    late List<(String, String)> joined;
+    late Completer<void> joining;
+
+    setUp(() {
+      final original = openBookingRoom;
+      addTearDown(() => openBookingRoom = original);
+      joined = [];
+      joining = Completer();
+      openBookingRoom = (id, password) {
+        joined.add((id, password));
+        return joining.future;
+      };
+    });
+
+    testWidgets('open: joins with the Zoom SDK, once', (tester) async {
+      await open(tester, online: true, patch: {...confirmed, 'video': room});
+      expect(enabled(tester, 'Vào phòng khám'), isTrue);
+      expect(find.textContaining('Nút sáng lên'), findsNothing);
+      await tester.tap(button('Vào phòng khám'));
+      await tester.pump();
+      await tester.tap(find.byType(BookingJoinRoom));
+      await tester.pump();
+      expect(joined, [('81234567890', '123456')]);
+      joining.complete();
+      await tester.pump();
+      expect(enabled(tester, 'Vào phòng khám'), isTrue);
+    });
+
+    testWidgets('off while the server says so, or without a meeting',
+        (tester) async {
+      for (final video in [
+        waiting,
+        {...room, 'canJoin': false},
+        {'canJoin': true},
+      ]) {
+        await tester.pumpWidget(const SizedBox());
+        await open(tester, online: true, patch: {...confirmed, 'video': video});
+        expect(enabled(tester, 'Vào phòng khám'), isFalse);
+        expect(find.textContaining('Nút sáng lên'), findsOneWidget);
+      }
+    });
+
+    testWidgets('"Đang khám" can go back in', (tester) async {
+      await open(tester,
+          online: true,
+          patch: {...confirmed, 'status': 'IN_PROGRESS', 'video': room});
+      expect(enabled(tester, 'Vào phòng khám'), isTrue);
+    });
+
+    testWidgets('lights up by itself near the visit', (tester) async {
+      String at(Duration d) =>
+          DateTime.now().toUtc().add(d).toIso8601String();
+      await open(tester, online: true, patch: {
+        ...confirmed,
+        'startAt': at(const Duration(minutes: 10)),
+        'endAt': at(const Duration(minutes: 40)),
+        'video': waiting,
+      });
+      expect(enabled(tester, 'Vào phòng khám'), isFalse);
+      source.patchAppointment(booked.id, {'video': room});
+      await tester.pump(bookingRoomPollInterval);
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(enabled(tester, 'Vào phòng khám'), isTrue);
+    });
+
+    testWidgets('a visit days away is not asked about', (tester) async {
+      await open(tester, online: true, patch: confirmed);
+      source.patchAppointment(booked.id, {'video': room});
+      await tester.pump(bookingRoomPollInterval * 2);
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(enabled(tester, 'Vào phòng khám'), isFalse);
+    });
+
+    test('the meeting can come from the link alone', () {
+      BookingVideo link(String? url) =>
+          BookingVideo(canJoin: true, joinUrl: url);
+      final v = link('https://us05web.zoom.us/j/81234567890?pwd=aBc.1');
+      expect((v.meetingNumber, v.passcode, v.isOpen),
+          ('81234567890', 'aBc.1', true));
+      expect(link('https://zoom.us/my/someone').isOpen, isFalse);
+      expect(link(null).isOpen, isFalse);
+      expect(link('https://zoom.us/j/81234567890').passcode, '');
+    });
   });
 
   testWidgets('9d, 9e, 9f: what each state says and offers', (tester) async {
