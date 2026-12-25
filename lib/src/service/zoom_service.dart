@@ -16,6 +16,17 @@ import 'package:medical/src/utils/navigator_name.dart';
 import 'package:medical/src/widget/helper/tracking_manager.dart';
 import 'package:permission_handler/permission_handler.dart';
 
+/// Tells, from the meeting statuses of one join, whether Zoom turned the user
+/// away before they got in. Leaving, or being cut off once inside, is neither.
+class ZoomJoinWatch {
+  bool _wasInside = false;
+
+  bool isRefused(String status) {
+    if (status == "MEETING_STATUS_INMEETING") _wasInside = true;
+    return status == "MEETING_STATUS_FAILED" && !_wasInside;
+  }
+}
+
 class ZoomService {
   void launchZoom(
     String roomId,
@@ -40,10 +51,26 @@ class ZoomService {
     );
   }
 
-  Future<void> launchZoomMeeting(String meetingID, String password) async {
+  /// [onJoinFailed] runs at most once, when the user could not get in; the
+  /// caller then says so itself, in place of the toasts here.
+  Future<void> launchZoomMeeting(
+    String meetingID,
+    String password, {
+    VoidCallback? onJoinFailed,
+  }) async {
     bool ok = await grantPermission();
     if (!ok) {
       return;
+    }
+
+    bool reported = false;
+    void joinFailed({String? toast}) {
+      if (onJoinFailed == null) {
+        if (toast != null) BotToast.showText(text: toast);
+      } else if (!reported) {
+        reported = true;
+        onJoinFailed();
+      }
     }
 
     try {
@@ -120,6 +147,7 @@ class ZoomService {
       }
 
       if (results.isNotEmpty && results[0] == 0) {
+        final watch = ZoomJoinWatch();
         // Set up meeting status listener with error handling
         zoom.onMeetingStatus().listen(
           (status) {
@@ -128,6 +156,9 @@ class ZoomService {
                   (status.isNotEmpty ? status[0] : "unknown") +
                   " - " +
                   (status.length > 1 ? status[1] : "no message"));
+            }
+            if (status.isNotEmpty && watch.isRefused(status[0])) {
+              joinFailed();
             }
             if (status.isNotEmpty && _isMeetingEnded(status[0])) {
               _unInitialize();
@@ -163,12 +194,13 @@ class ZoomService {
           if (kDebugMode) {
             print("[Join Meeting Result] : $joinMeetingResult");
           }
+          if (joinMeetingResult == false) joinFailed();
         } catch (error) {
           if (kDebugMode) {
             print("[Join Meeting Error] : $error");
           }
           TrackingManager.recordError(error, null);
-          BotToast.showText(text: "Lỗi kết nối cuộc họp");
+          joinFailed(toast: "Lỗi kết nối cuộc họp");
           // Don't rethrow here - let the outer catch handle it
         }
       } else {
@@ -180,7 +212,7 @@ class ZoomService {
     } catch (e, s) {
       print("$e, $s");
       TrackingManager.recordError(e, s);
-      BotToast.showText(text: "Lỗi kết nối");
+      joinFailed(toast: "Lỗi kết nối");
     } finally {
       BotToast.closeAllLoading();
     }

@@ -2097,6 +2097,10 @@ class Strings {
   String get booking_code => 'booking_code';
   String get booking_join_room => 'booking_join_room';
   String get booking_join_room_hint => 'booking_join_room_hint';
+  String get booking_join_room_failed_title =>
+      'booking_join_room_failed_title';
+  String get booking_join_room_failed_message =>
+      'booking_join_room_failed_message';
   String get booking_cancel_action => 'booking_cancel_action';
   String get booking_cancel_keep => 'booking_cancel_keep';
   String get booking_cancel_title => 'booking_cancel_title';

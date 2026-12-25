@@ -168,14 +168,16 @@ void main() {
     };
     late List<(String, String)> joined;
     late Completer<void> joining;
+    VoidCallback? refuse;
 
     setUp(() {
       final original = openBookingRoom;
       addTearDown(() => openBookingRoom = original);
       joined = [];
       joining = Completer();
-      openBookingRoom = (id, password) {
+      openBookingRoom = (id, password, {onJoinFailed}) {
         joined.add((id, password));
+        refuse = onJoinFailed;
         return joining.future;
       };
     });
@@ -192,6 +194,42 @@ void main() {
       joining.complete();
       await tester.pump();
       expect(enabled(tester, 'Vào phòng khám'), isTrue);
+    });
+
+    Future<void> frames(WidgetTester tester) async {
+      for (var i = 0; i < 6; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+    }
+
+    testWidgets('says so when Zoom does not let the user in', (tester) async {
+      // Made in the test's own fake time, so it can end the spinner.
+      joining = Completer();
+      await open(tester, online: true, patch: {...confirmed, 'video': room});
+      await tester.tap(button('Vào phòng khám'));
+      joining.complete();
+      await frames(tester);
+      expect(find.text('Chưa vào được phòng khám'), findsNothing);
+      // Zoom answers seconds after the join call returned.
+      refuse!();
+      await frames(tester);
+      expect(find.text('Chưa vào được phòng khám'), findsOneWidget);
+      await tester.tap(button('Đã hiểu'));
+      await frames(tester);
+      expect(find.byType(Dialog), findsNothing);
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+      expect(enabled(tester, 'Vào phòng khám'), isTrue);
+    });
+
+    testWidgets('a refusal after the page is gone is ignored', (tester) async {
+      await open(tester, online: true, patch: {...confirmed, 'video': room});
+      await tester.tap(button('Vào phòng khám'));
+      await tester.pump();
+      await tester.pumpWidget(const SizedBox());
+      refuse!();
+      joining.complete();
+      await tester.pump();
+      expect(tester.takeException(), isNull);
     });
 
     testWidgets('off while the server says so, or without a meeting',

@@ -17,6 +17,7 @@ import '../common/booking_button.dart';
 import '../common/booking_dashed_line.dart';
 import '../common/booking_date_format.dart';
 import '../common/booking_date_tile.dart';
+import '../common/booking_dialog.dart';
 import '../common/booking_info_rows.dart';
 import '../common/booking_photo_viewer.dart';
 import '../common/booking_scaffold.dart';
@@ -180,6 +181,17 @@ class _DetailViewState extends State<_DetailView> {
   void _support() => showBookingSupportSheet(context,
       config: _repository.cachedBootstrap?.config);
 
+  /// Zoom closes by itself without a word when it turns someone away.
+  void _joinFailed() {
+    if (!mounted) return;
+    showBookingConfirmDialog(
+      context,
+      title: R.string.booking_join_room_failed_title.tr(),
+      message: R.string.booking_join_room_failed_message.tr(),
+      confirmLabel: R.string.booking_understood.tr(),
+    );
+  }
+
   /// Nothing left to pay for, even while the server still says "waiting".
   bool _isHoldOver(BookingAppointment a) =>
       a.status == BookingAppointmentStatus.waitingPayment &&
@@ -323,7 +335,7 @@ class _DetailViewState extends State<_DetailView> {
           // Also while "Đang khám": the call dropped, or a late start.
           below: a.status.isUpcoming &&
                   a.status != BookingAppointmentStatus.waitingPayment
-              ? BookingJoinRoom(video: a.video)
+              ? BookingJoinRoom(video: a.video, onJoinFailed: _joinFailed)
               : null,
         )
       else

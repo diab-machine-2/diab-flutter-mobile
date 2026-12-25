@@ -2003,6 +2003,8 @@ booking_calendar_failed,"Chưa mở được ứng dụng Lịch, vui lòng th�
 booking_code,Mã lịch {},Booking code {},
 booking_join_room,Vào phòng khám,Join the visit,
 booking_join_room_hint,Nút sáng lên khi bác sĩ mở phòng khám,The button lights up when the doctor opens the room,
+booking_join_room_failed_title,Chưa vào được phòng khám,Could not join the visit,
+booking_join_room_failed_message,"Vui lòng thử lại. Nếu vẫn chưa vào được, hãy liên hệ DiaB để được hỗ trợ.","Please try again. If it still does not work, contact DiaB for help.",
 booking_cancel_action,Huỷ lịch,Cancel,
 booking_cancel_keep,Giữ lịch,Keep it,
 booking_cancel_title,Huỷ lịch hẹn?,Cancel this appointment?,

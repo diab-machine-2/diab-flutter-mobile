@@ -10,15 +10,25 @@ import '../common/booking_button.dart';
 import 'booking_appointment_view.dart';
 
 /// Joins a room with the Zoom SDK, inside the app. Overridable in tests.
-Future<void> Function(String meetingId, String password) openBookingRoom =
-    ZoomService().launchZoomMeeting;
+Future<void> Function(
+  String meetingId,
+  String password, {
+  VoidCallback? onJoinFailed,
+}) openBookingRoom = ZoomService().launchZoomMeeting;
 
 /// HF9 online "Vào phòng khám": lights up when the server says the room can
 /// be entered ([BookingVideo.isOpen]).
 class BookingJoinRoom extends StatefulWidget {
-  const BookingJoinRoom({super.key, required this.video});
+  const BookingJoinRoom({
+    super.key,
+    required this.video,
+    required this.onJoinFailed,
+  });
 
   final BookingVideo? video;
+
+  /// Zoom did not let the user in. May come once Zoom has already closed.
+  final VoidCallback onJoinFailed;
 
   @override
   State<BookingJoinRoom> createState() => _BookingJoinRoomState();
@@ -31,8 +41,11 @@ class _BookingJoinRoomState extends State<BookingJoinRoom> {
     if (_joining) return;
     setState(() => _joining = true);
     try {
-      // Says itself what went wrong.
-      await openBookingRoom(video.meetingNumber!, video.passcode);
+      await openBookingRoom(
+        video.meetingNumber!,
+        video.passcode,
+        onJoinFailed: widget.onJoinFailed,
+      );
     } finally {
       if (mounted) setState(() => _joining = false);
     }
