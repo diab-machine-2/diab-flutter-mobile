@@ -11,10 +11,17 @@ on:
         description: 'Release notes (What to test) - Optional'
         required: false
         type: string
+      runner:
+        description: 'Build machine'
+        type: choice
+        options:
+          - macos-26
+          - macos-26-intel
+        default: 'macos-26'
 
 jobs:
   upload-testflight:
-    runs-on: macos-26
+    runs-on: ${{ inputs.runner || 'macos-26' }}
     permissions:
       actions: read
 
