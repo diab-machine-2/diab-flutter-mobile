@@ -539,8 +539,16 @@ class BookingRepository {
   /// cancelled), so open lists follow without another request.
   Stream<BookingAppointment> get appointmentChanges => _changes.stream;
 
+  /// Whether [a]'s time is over. The server lists it under "Đã qua" from then
+  /// on, even while its status still says confirmed.
+  bool isOver(BookingAppointment a) {
+    final end = BookingTime.instant(a.endAt) ?? BookingTime.instant(a.startAt);
+    return end != null && clock.now().isAfter(end);
+  }
+
   /// Puts [a] in the detail cache and in the cached first pages: replaces
-  /// it where it is, moves it between tabs when its status changed tab.
+  /// it where it is, moves it between tabs when its status changed tab. Only
+  /// the server moves one whose time is over ([isOver]).
   void _putAppointment(BookingAppointment a) {
     _changes.add(a);
     final now = _now();
@@ -551,7 +559,8 @@ class BookingRepository {
     if (up != null && up.value is BookingAppointmentPage) {
       final page = up.value as BookingAppointmentPage;
       final items = page.items.where((x) => x.id != a.id).toList();
-      if (a.status.isUpcoming) {
+      final listed = items.length < page.items.length;
+      if (a.status.isUpcoming && (listed || !isOver(a))) {
         items.add(a);
         items.sort((x, y) => (BookingTime.instant(x.startAt) ?? now)
             .compareTo(BookingTime.instant(y.startAt) ?? now));

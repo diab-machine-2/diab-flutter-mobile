@@ -8,8 +8,10 @@ import 'package:medical/src/model/response/booking/booking_catalog.dart';
 import '../booking_v2_flow_page.dart';
 import '../common/booking_button.dart';
 import '../common/booking_card.dart';
+import '../common/booking_icons.dart';
 import '../common/booking_scaffold.dart';
 import '../common/booking_skeleton.dart';
+import '../common/booking_stars.dart';
 import '../common/booking_state_views.dart';
 import '../flow/booking_flow_cubit.dart';
 import 'booking_branch_map.dart';
@@ -115,6 +117,19 @@ class _BookingClinicViewState extends State<_BookingClinicView> {
     // its branches again.
     final flow = context.read<BookingFlowCubit>().state;
     if (_picksBranch(flow, flow.clinic)) _expandedId = flow.clinic?.id;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _checkExpanded(context.read<BookingClinicCubit>().state);
+    });
+  }
+
+  /// The open list's branches are the ones worth asking the times of.
+  void _checkExpanded(BookingClinicState state) {
+    if (_expandedId == null || state is! BookingClinicLoaded) return;
+    for (final clinic in state.clinics) {
+      if (clinic.id == _expandedId) {
+        context.read<BookingClinicCubit>().checkBranches(clinic);
+      }
+    }
   }
 
   /// Whether picking [clinic] means picking one of its branches.
@@ -127,6 +142,7 @@ class _BookingClinicViewState extends State<_BookingClinicView> {
   void _tapClinic(BookingFlowState flow, BookingClinic clinic) {
     if (_picksBranch(flow, clinic)) {
       setState(() => _expandedId = _expandedId == clinic.id ? null : clinic.id);
+      _checkExpanded(context.read<BookingClinicCubit>().state);
       return;
     }
     setState(() => _expandedId = null);
@@ -178,7 +194,7 @@ class _BookingClinicViewState extends State<_BookingClinicView> {
                 state.branchesOf(picked).any(
                     (i) => i.branch.id == flow.branch?.id && i.isSelectable)));
 
-    return BookingScaffold(
+    final page = BookingScaffold(
       title: online
           ? R.string.booking_clinic_online_title.tr()
           : R.string.booking_clinic_title.tr(),
@@ -229,12 +245,21 @@ class _BookingClinicViewState extends State<_BookingClinicView> {
                             : null,
                         onTap: (item) => _tapBranch(flow, clinic, item),
                         onCollapse: () => setState(() => _expandedId = null),
+                        onRetry: state.scheduleFailed(clinic)
+                            ? () => context
+                                .read<BookingClinicCubit>()
+                                .checkBranches(clinic, retry: true)
+                            : null,
                       )
                     : null,
               );
             },
           ),
       },
+    );
+    return BlocListener<BookingClinicCubit, BookingClinicState>(
+      listener: (_, state) => _checkExpanded(state),
+      child: page,
     );
   }
 }
@@ -280,8 +305,8 @@ class _ClinicCard extends StatelessWidget {
                 maxLines: 3,
                 overflow: TextOverflow.ellipsis,
               ),
-              // Reviews have no data yet (BE): no stars until they do.
-              if (rating != null) ...[
+              // No stars until the clinic has a rating.
+              if (rating != null && rating > 0) ...[
                 const SizedBox(height: 2),
                 _Rating(average: rating, count: clinic.ratingCount),
               ],
@@ -378,29 +403,8 @@ class _ClinicLogo extends StatelessWidget {
               ),
       ),
     );
-    if (!online) return ExcludeSemantics(child: logo);
-    // HF2-1: a video badge on the logo marks an online clinic.
     return ExcludeSemantics(
-      child: SizedBox.square(
-        dimension: 56,
-        child: Stack(
-          children: [
-            logo,
-            Positioned(
-              right: 0,
-              bottom: 0,
-              child: Container(
-                padding: const EdgeInsets.all(2),
-                decoration: BoxDecoration(
-                  color: R.color.white,
-                  borderRadius: BorderRadius.circular(6),
-                ),
-                child: Icon(Icons.video_call, size: 16, color: R.color.main_1),
-              ),
-            ),
-          ],
-        ),
-      ),
+      child: online ? BookingOnlineBadge(logo: logo) : logo,
     );
   }
 }
@@ -417,14 +421,7 @@ class _Rating extends StatelessWidget {
         R.style.smallTextStyle.copyWith(color: R.color.color0xff5E6566);
     return Row(
       children: [
-        for (var i = 0; i < 5; i++)
-          Icon(
-            i < average.round()
-                ? Icons.star_rounded
-                : Icons.star_border_rounded,
-            size: 14,
-            color: R.color.color0xffE5B440,
-          ),
+        BookingStars(score: average),
         const SizedBox(width: 6),
         Flexible(
           child: Text(
@@ -447,6 +444,7 @@ class _BranchList extends StatelessWidget {
     required this.selectedId,
     required this.onTap,
     required this.onCollapse,
+    this.onRetry,
   });
 
   final List<BookingBranchItem> items;
@@ -454,6 +452,9 @@ class _BranchList extends StatelessWidget {
   final String? selectedId;
   final ValueChanged<BookingBranchItem> onTap;
   final VoidCallback onCollapse;
+
+  /// Asks again for the schedules that could not be loaded.
+  final VoidCallback? onRetry;
 
   @override
   Widget build(BuildContext context) {
@@ -496,6 +497,20 @@ class _BranchList extends StatelessWidget {
             ),
             const SizedBox(height: 8),
           ],
+          if (onRetry != null)
+            Align(
+              child: TextButton.icon(
+                onPressed: onRetry,
+                style:
+                    TextButton.styleFrom(foregroundColor: R.color.accentColor),
+                icon: const Icon(Icons.refresh, size: 18),
+                label: Text(
+                  R.string.retry.tr(),
+                  style: R.style.boldSmallStyle
+                      .copyWith(color: R.color.accentColor),
+                ),
+              ),
+            ),
         ],
       ),
     );
@@ -522,11 +537,17 @@ class _BranchRow extends StatelessWidget {
     final showsMap = selected && branch.hasLocation;
     // The map block below repeats the address in full.
     final address = showsMap ? '' : (branch.address ?? '').trim();
-    final reason = !enabled
-        ? (branch.isTemporarilyClosed
+    final reason = enabled
+        ? null
+        : branch.isTemporarilyClosed
             ? R.string.booking_branch_closed.tr()
-            : R.string.booking_branch_full.tr())
-        : null;
+            : switch (item.schedule) {
+                // Not "Hết lịch" before the answer is in.
+                BookingBranchSchedule.checking => null,
+                BookingBranchSchedule.failed =>
+                  R.string.booking_branch_unknown.tr(),
+                _ => R.string.booking_branch_full.tr(),
+              };
     final radius = BorderRadius.circular(12);
 
     final row = Row(
@@ -580,8 +601,11 @@ class _BranchRow extends StatelessWidget {
           const SizedBox(width: 8),
           // Large text: the chip shrinks (ellipsis) before the name does.
           Flexible(
-            child:
-                _ReasonChip(label: reason, closed: branch.isTemporarilyClosed),
+            child: Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: _ReasonChip(
+                  label: reason, closed: branch.isTemporarilyClosed),
+            ),
           ),
         ],
       ],

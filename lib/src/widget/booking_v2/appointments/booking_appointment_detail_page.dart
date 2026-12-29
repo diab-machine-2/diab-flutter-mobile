@@ -26,12 +26,14 @@ import '../common/booking_state_views.dart';
 import '../common/booking_status_chip.dart';
 import '../common/booking_support_sheet.dart';
 import '../doctor/booking_doctor_avatar.dart';
+import '../payment/booking_payment_cubit.dart';
 import '../payment/booking_payment_page.dart';
 import '../review/booking_patient.dart';
 import 'booking_appointment_detail_cubit.dart';
 import 'booking_appointment_view.dart';
 import 'booking_cancel_sheet.dart';
 import 'booking_device_calendar.dart';
+import 'booking_device_check_page.dart';
 import 'booking_hold_countdown.dart';
 import 'booking_join_room.dart';
 import 'booking_new_booking.dart';
@@ -41,7 +43,8 @@ import 'booking_reschedule_page.dart';
 Route<void> bookingAppointmentRoute(String id,
         {BookingRepository? repository}) =>
     MaterialPageRoute<void>(
-      settings: const RouteSettings(name: NavigatorName.booking_v2_appointment),
+      settings: RouteSettings(
+          name: NavigatorName.booking_v2_appointment, arguments: {'id': id}),
       builder: (_) =>
           BookingAppointmentDetailPage(id: id, repository: repository),
     );
@@ -80,6 +83,9 @@ class _DetailViewState extends State<_DetailView> {
   late final AppLifecycleListener _lifecycle;
   Timer? _recheck;
   late final Timer _roomPoll;
+
+  /// Set while VNPAY is opening or open.
+  BookingPaymentCubit? _payment;
 
   BookingRepository get _repository => widget.repository;
   BookingAppointmentDetailCubit get _cubit =>
@@ -124,6 +130,7 @@ class _DetailViewState extends State<_DetailView> {
 
   @override
   void dispose() {
+    _payment?.close();
     _recheck?.cancel();
     _roomPoll.cancel();
     _lifecycle.dispose();
@@ -167,9 +174,17 @@ class _DetailViewState extends State<_DetailView> {
     _finished(result, R.string.booking_change_done.tr());
   }
 
+  /// VNPAY opens over this screen; the payment screens come after it.
   Future<void> _pay(BookingAppointment a) async {
+    if (_payment != null) return;
+    final payment = newBookingPayment(_repository, a);
+    setState(() => _payment = payment);
+    await payment.start();
+    if (!mounted) return;
+    // The payment page closes it from here on.
+    setState(() => _payment = null);
     await Navigator.of(context, rootNavigator: true)
-        .push(bookingPaymentRoute(a, repository: _repository));
+        .push(bookingPaymentRoute(payment, repository: _repository));
     if (mounted) _cubit.load();
   }
 
@@ -178,8 +193,17 @@ class _DetailViewState extends State<_DetailView> {
     if (!opened && mounted) _toast(R.string.booking_calendar_failed.tr());
   }
 
-  void _support() => showBookingSupportSheet(context,
-      config: _repository.cachedBootstrap?.config);
+  void _support() {
+    final state = _cubit.state;
+    final online = state is BookingAppointmentDetailLoaded &&
+        state.appointment.isOnline;
+    showBookingSupportSheet(
+      context,
+      config: _repository.cachedBootstrap?.config,
+      message:
+          online ? R.string.booking_support_message_online.tr() : null,
+    );
+  }
 
   /// Zoom closes by itself without a word when it turns someone away.
   void _joinFailed() {
@@ -210,17 +234,16 @@ class _DetailViewState extends State<_DetailView> {
       );
     }
     if (a.actionLocked) {
-      return bookingHasSupport(_repository.cachedBootstrap?.config)
-          ? BookingButton(
-              label: R.string.contact.tr(),
-              variant: BookingButtonVariant.outline,
-              onPressed: _support,
-            )
-          : null;
+      return BookingButton(
+        label: R.string.contact.tr(),
+        variant: BookingButtonVariant.outline,
+        onPressed: _support,
+      );
     }
     final main = a.status == BookingAppointmentStatus.waitingPayment
         ? BookingButton(
             label: R.string.booking_payment_title.tr(),
+            loading: _payment != null,
             onPressed: () => _pay(a),
           )
         : a.canReschedule
@@ -233,7 +256,8 @@ class _DetailViewState extends State<_DetailView> {
         ? BookingButton(
             label: R.string.booking_cancel_action.tr(),
             variant: BookingButtonVariant.outlineDanger,
-            onPressed: () => _cancel(a),
+            // Not while it is being paid.
+            onPressed: _payment == null ? () => _cancel(a) : null,
           )
         : null;
     if (main == null || cancel == null) return main ?? cancel;
@@ -254,7 +278,7 @@ class _DetailViewState extends State<_DetailView> {
       title: R.string.benefit_calendar.tr(),
       backgroundColor: R.color.white,
       onBack: () => Navigator.of(context).pop(),
-      onSupport: bookingHasSupport(config) ? _support : null,
+      onSupport: _support,
       bottom: state is BookingAppointmentDetailLoaded
           ? _bottom(state.appointment)
           : null,
@@ -303,7 +327,7 @@ class _DetailViewState extends State<_DetailView> {
     final hold = a.status == BookingAppointmentStatus.waitingPayment
         ? a.holdExpiresAt
         : null;
-    final notice = _Notice.of(a, config?.supportHotline);
+    final notice = _Notice.of(a, bookingHotline(config));
     final doctor = a.cardDoctor;
     final minutes = a.minutes;
     final cost = [
@@ -328,14 +352,20 @@ class _DetailViewState extends State<_DetailView> {
       if (notice != null) ...[notice, const SizedBox(height: 20)],
       if (a.isOnline)
         BookingInfoRow(
-          leading: BookingClinicLogo(
+          leading: BookingOnlineClinicLogo(
               name: a.clinic?.name, logoUrl: a.clinic?.logoUrl),
           title: a.clinic?.name ?? '',
           titleColor: R.color.accentColor,
           // Also while "Đang khám": the call dropped, or a late start.
           below: a.status.isUpcoming &&
                   a.status != BookingAppointmentStatus.waitingPayment
-              ? BookingJoinRoom(video: a.video, onJoinFailed: _joinFailed)
+              ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    BookingJoinRoom(video: a.video, onJoinFailed: _joinFailed),
+                    BookingDeviceCheckLink(config: config),
+                  ],
+                )
               : null,
         )
       else
@@ -369,10 +399,6 @@ class _DetailViewState extends State<_DetailView> {
       if (hasReason) ...[
         const SizedBox(height: 24),
         _ReasonCard(note: a.note?.trim() ?? '', photos: a.attachments),
-      ],
-      if (a.status.isCancelled) ...[
-        const SizedBox(height: 24),
-        const _CancelledBadge(),
       ],
     ];
   }
@@ -467,20 +493,13 @@ class _Notice extends StatelessWidget {
   final Color color;
   final Color background;
 
-  static _Notice? of(BookingAppointment a, String? hotline) {
-    final number = hotline?.trim() ?? '';
+  static _Notice? of(BookingAppointment a, String hotline) {
     final (String title, String message)? text = switch (a.status) {
       BookingAppointmentStatus.inProgress => (
           R.string.booking_notice_in_progress.tr(),
           a.isOnline
-              ? (number.isEmpty
-                  ? ''
-                  : R.string.booking_notice_in_progress_online
-                      .tr(args: [number]))
-              : number.isEmpty
-                  ? R.string.booking_notice_in_progress_desk.tr()
-                  : R.string.booking_notice_in_progress_offline
-                      .tr(args: [number]),
+              ? R.string.booking_notice_in_progress_online.tr(args: [hotline])
+              : R.string.booking_notice_in_progress_offline.tr(args: [hotline]),
         ),
       BookingAppointmentStatus.completed => (
           R.string.booking_notice_completed.tr(),
@@ -519,10 +538,8 @@ class _Notice extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(title, style: R.style.boldNormalStyle.copyWith(color: color)),
-            if (message.isNotEmpty) ...[
-              const SizedBox(height: 2),
-              Text(message, style: R.style.normalTextStyle),
-            ],
+            const SizedBox(height: 2),
+            Text(message, style: R.style.normalTextStyle),
           ],
         ),
       );
@@ -636,26 +653,6 @@ class _RemotePhoto extends StatelessWidget {
       errorBuilder: (_, __, ___) => fallback,
     );
   }
-}
-
-/// RS6: a status, not a button.
-class _CancelledBadge extends StatelessWidget {
-  const _CancelledBadge();
-
-  @override
-  Widget build(BuildContext context) => Container(
-        width: double.infinity,
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-        decoration: BoxDecoration(
-          color: R.color.color0xff5E6566,
-          borderRadius: BorderRadius.circular(12),
-        ),
-        child: Text(
-          R.string.booking_cancel_done.tr(),
-          textAlign: TextAlign.center,
-          style: R.style.boldNormalStyle.copyWith(color: R.color.white),
-        ),
-      );
 }
 
 class _DetailSkeleton extends StatelessWidget {

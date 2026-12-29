@@ -86,17 +86,23 @@ class BookingFlowCubit extends Cubit<BookingFlowState> {
 
   /// Opens the flow from an entry point. A specialty page passes
   /// [specialtyId], a clinic page [clinicId]: those steps are then skipped
-  /// ([BookingFlowState.firstScreen]). Ids that cannot be resolved, or a
-  /// clinic that does not offer [mode], are dropped and the user picks as
-  /// usual. Reads the cache first, so a warm app opens without waiting.
+  /// ([BookingFlowState.firstScreen]). An entry point that does not know the
+  /// new system's ids passes the need's names instead ([specialtyNames]).
+  /// Anything that cannot be resolved, or a clinic that does not offer
+  /// [mode], is dropped and the user picks as usual. Reads the cache first,
+  /// so a warm app opens without waiting.
   Future<void> start(
     BookingMode mode, {
     String? specialtyId,
+    List<String> specialtyNames = const [],
     String? clinicId,
   }) async {
     emit(BookingFlowState(mode: mode));
-    final specialty =
-        specialtyId == null ? null : await _resolveSpecialty(specialtyId, mode);
+    final specialty = specialtyId != null
+        ? await _resolveSpecialty((s) => s.id == specialtyId, mode)
+        : specialtyNames.isNotEmpty
+            ? await _resolveSpecialtyNamed(specialtyNames, mode)
+            : null;
     final clinic =
         clinicId == null ? null : await _resolveClinic(clinicId, mode);
     if (isClosed) return;
@@ -417,11 +423,25 @@ class BookingFlowCubit extends Cubit<BookingFlowState> {
         r.startAt,
       ].join('|');
 
+  /// The need called like the first of [names] that is one. Whole names
+  /// only: a visit for the wrong need is worse than picking it by hand.
+  Future<BookingSpecialty?> _resolveSpecialtyNamed(
+      List<String> names, BookingMode mode) async {
+    for (final key in {for (final n in names) bookingNeedKey(n)}) {
+      if (key.isEmpty) continue;
+      // The list is cached after the first look.
+      final found = await _resolveSpecialty(
+          (s) => bookingNeedKey(s.name ?? '') == key, mode);
+      if (found != null) return found;
+    }
+    return null;
+  }
+
   Future<BookingSpecialty?> _resolveSpecialty(
-      String id, BookingMode mode) async {
+      bool Function(BookingSpecialty) test, BookingMode mode) async {
     BookingSpecialty? find(List<BookingSpecialty>? list) {
       for (final s in list ?? const <BookingSpecialty>[]) {
-        if (s.id == id) return s;
+        if (test(s)) return s;
       }
       return null;
     }
@@ -554,3 +574,12 @@ String newIdempotencyKey([Random? random]) {
   return '${hex.substring(0, 8)}-${hex.substring(8, 12)}-'
       '${hex.substring(12, 16)}-${hex.substring(16, 20)}-${hex.substring(20)}';
 }
+
+/// A need's name without what differs between two lists of them: case,
+/// punctuation and a leading "Khám" ("Khám cơ xương khớp" is the need
+/// "Cơ xương khớp").
+String bookingNeedKey(String name) => name
+    .toLowerCase()
+    .replaceAll(RegExp(r'[\s,;/&().-]+'), ' ')
+    .trim()
+    .replaceFirst(RegExp(r'^khám '), '');

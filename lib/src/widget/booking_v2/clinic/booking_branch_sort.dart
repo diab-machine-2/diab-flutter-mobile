@@ -12,17 +12,27 @@ class BookingLatLng {
   final double longitude;
 }
 
+/// What asking for a branch's times said. The clinic list gives no next free
+/// time both when a branch is full and when its schedule could not be read,
+/// so such a branch is asked again before it is called full.
+enum BookingBranchSchedule { checking, free, full, failed }
+
 /// A branch as HF2b lists it: with its distance when the user's position is
 /// known, and whether it can be picked (2d: temporarily closed or no free
 /// slot in 30 days = greyed out with its reason).
 class BookingBranchItem {
-  const BookingBranchItem(this.branch, {this.distanceKm});
+  const BookingBranchItem(this.branch, {this.distanceKm, this.schedule});
 
   final BookingBranch branch;
   final double? distanceKm;
 
+  /// Null: not asked.
+  final BookingBranchSchedule? schedule;
+
   bool get isSelectable =>
-      !branch.isTemporarilyClosed && branch.nextAvailableAt != null;
+      !branch.isTemporarilyClosed &&
+      (branch.nextAvailableAt != null ||
+          schedule == BookingBranchSchedule.free);
 }
 
 /// HF2b order (2g "Chi nhánh gần bạn"):
@@ -35,6 +45,7 @@ class BookingBranchItem {
 List<BookingBranchItem> sortBranchesNearby(
   List<BookingBranch> branches, {
   BookingLatLng? from,
+  Map<String, BookingBranchSchedule> schedules = const {},
 }) {
   final items = [
     for (final b in branches)
@@ -43,6 +54,7 @@ List<BookingBranchItem> sortBranchesNearby(
         distanceKm: from != null && b.hasLocation
             ? distanceKm(from, BookingLatLng(b.latitude!, b.longitude!))
             : null,
+        schedule: schedules[b.id],
       ),
   ];
   int rank(BookingBranchItem i) =>

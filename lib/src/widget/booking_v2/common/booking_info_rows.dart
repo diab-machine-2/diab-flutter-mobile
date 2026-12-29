@@ -6,6 +6,7 @@ import 'package:medical/src/model/response/booking/booking_catalog.dart';
 
 import '../clinic/booking_branch_map.dart';
 import '../clinic/booking_clinic_cubit.dart';
+import 'booking_icons.dart';
 
 /// HF5 / HF9 line: icon on the left; label, title and lines on the right.
 class BookingInfoRow extends StatelessWidget {
@@ -118,9 +119,9 @@ class BookingPlaceRow extends StatelessWidget {
   }
 }
 
-/// Clinic logo, or its initials.
-class BookingClinicLogo extends StatelessWidget {
-  const BookingClinicLogo({super.key, required this.name, this.logoUrl});
+/// An online clinic's logo, or its initials, with the camera badge.
+class BookingOnlineClinicLogo extends StatelessWidget {
+  const BookingOnlineClinicLogo({super.key, required this.name, this.logoUrl});
 
   final String? name;
   final String? logoUrl;
@@ -139,18 +140,20 @@ class BookingClinicLogo extends StatelessWidget {
       ),
     );
     return ExcludeSemantics(
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(10),
-        child: SizedBox.square(
-          dimension: 40,
-          child: url.isEmpty
-              ? fallback
-              : CachedNetworkImage(
-                  imageUrl: url,
-                  fit: BoxFit.cover,
-                  placeholder: (_, __) => fallback,
-                  errorWidget: (_, __, ___) => fallback,
-                ),
+      child: BookingOnlineBadge(
+        logo: ClipRRect(
+          borderRadius: BorderRadius.circular(10),
+          child: SizedBox.square(
+            dimension: 40,
+            child: url.isEmpty
+                ? fallback
+                : CachedNetworkImage(
+                    imageUrl: url,
+                    fit: BoxFit.cover,
+                    placeholder: (_, __) => fallback,
+                    errorWidget: (_, __, ___) => fallback,
+                  ),
+          ),
         ),
       ),
     );

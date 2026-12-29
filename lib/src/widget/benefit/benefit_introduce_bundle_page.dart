@@ -899,6 +899,10 @@ class _BenefitIntroduceBundlePageState
             'itemId': item.itemId,
             'itemType': item.itemType,
           },
+          specialtyNames: [
+            if (item.specialtyName case final name?) name,
+            if (item.name case final name?) name,
+          ],
         );
         break;
 

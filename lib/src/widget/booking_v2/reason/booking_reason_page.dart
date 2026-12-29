@@ -98,9 +98,7 @@ class _BookingReasonPageState extends State<BookingReasonPage> {
     return BookingScaffold(
       title: R.string.booking_reason_title.tr(),
       onBack: () => popBookingStep(context),
-      onSupport: bookingHasSupport(config)
-          ? () => showBookingSupportSheet(context, config: config)
-          : null,
+      onSupport: () => showBookingSupportSheet(context, config: config),
       bottom: BookingButton(
         label: flow.isUploadingPhotos
             ? R.string.booking_photo_uploading.tr()

@@ -10,6 +10,7 @@ import 'package:medical/src/widget/booking_v2/clinic/booking_clinic_cubit.dart';
 import 'package:medical/src/widget/booking_v2/clinic/booking_clinic_page.dart';
 import 'package:medical/src/widget/booking_v2/common/booking_button.dart';
 import 'package:medical/src/widget/booking_v2/common/booking_skeleton.dart';
+import 'package:medical/src/widget/booking_v2/common/booking_stars.dart';
 import 'package:medical/src/widget/booking_v2/flow/booking_flow_cubit.dart';
 
 import '../../../helpers/localized_app.dart';
@@ -33,6 +34,30 @@ class _SlowFlowSource extends BookingMockSource {
     if (clinicId != null)
       await Future<void>.delayed(const Duration(seconds: 1));
     return super.flow(mode: mode, specialtyId: specialtyId, clinicId: clinicId);
+  }
+}
+
+/// The branches' schedules cannot be read while [broken].
+class _BrokenSchedules extends BookingMockSource {
+  _BrokenSchedules() : super(latency: Duration.zero);
+
+  bool broken = true;
+  final List<String?> asked = [];
+
+  @override
+  Future<dynamic> slots({
+    required String clinicId,
+    required String mode,
+    String? branchId,
+    String? doctorId,
+    String? from,
+    int? days,
+    String? excludeAppointmentId,
+  }) {
+    asked.add(branchId);
+    if (broken) failNext(503, 'booking_timesheet_unavailable');
+    return super.slots(
+        clinicId: clinicId, mode: mode, branchId: branchId, days: days);
   }
 }
 
@@ -249,6 +274,14 @@ void main() {
             .onPressed !=
         null;
 
+    testWidgets('stars only for a clinic with a rating', (tester) async {
+      await openPage(tester, mode: BookingMode.online);
+      expect(find.text('TT Cân nặng'), findsOneWidget);
+      expect(find.text('Phòng khám Nội tiết DiaB'), findsOneWidget);
+      expect(find.byType(BookingStars), findsOneWidget);
+      expect(find.text('5,0 (126)'), findsOneWidget);
+    });
+
     testWidgets('online: pick a clinic, then go on', (tester) async {
       await openPage(tester, mode: BookingMode.online);
       expect(find.text('Phòng khám trực tuyến'), findsOneWidget);
@@ -290,6 +323,26 @@ void main() {
 
       await tap(tester, 'Chọn chi nhánh');
       expect(pushed, ['doctor']);
+    });
+
+    testWidgets(
+        'ID-44: a schedule that did not load is not "Hết lịch", and can be '
+        'asked again', (tester) async {
+      final source = _BrokenSchedules();
+      await openPage(tester, source: source);
+      await tap(tester, 'TT Cân nặng');
+      expect(source.asked, ['br-anphu'],
+          reason: 'only the open branch without a next free time');
+      expect(find.text('Chưa tải được lịch'), findsOneWidget);
+      expect(find.text('Hết lịch'), findsNothing);
+      expect(find.text('Tạm đóng'), findsOneWidget);
+
+      source.broken = false;
+      await tap(tester, 'Thử lại');
+      expect(find.text('Chưa tải được lịch'), findsNothing);
+      expect(find.text('Hết lịch'), findsOneWidget);
+      expect(find.text('Thử lại'), findsNothing);
+      expect(source.asked, hasLength(2));
     });
 
     testWidgets('2j: a clinic without branches is picked straight away',

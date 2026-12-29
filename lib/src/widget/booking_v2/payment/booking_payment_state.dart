@@ -4,9 +4,13 @@ sealed class BookingPaymentUiState {
   const BookingPaymentUiState();
 }
 
-/// Getting the link, then the gateway is on top.
+/// Getting the link, then the gateway is on top. No screen of its own (PO,
+/// 28/12): the one that asked stays, its button busy. [previous] is that
+/// screen's state on "Thử lại", null on the first try.
 final class BookingPaymentOpening extends BookingPaymentUiState {
-  const BookingPaymentOpening();
+  const BookingPaymentOpening([this.previous]);
+
+  final BookingPaymentUiState? previous;
 }
 
 /// Back from the gateway, asking the server (HF5c). At most ~30 s.

@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:medical/res/R.dart';
 
 import 'booking_button.dart';
+import 'booking_icons.dart';
 
 /// Page frame of the booking flow: gradient header, body, optional bottom
 /// bar ([bottom] is wrapped in a [BookingBottomBar]).
@@ -101,11 +102,7 @@ class _SupportPill extends StatelessWidget {
             visualDensity: VisualDensity.standard,
             tapTargetSize: MaterialTapTargetSize.padded,
           ),
-          icon: Icon(
-            Icons.phone_in_talk_rounded,
-            size: 16,
-            color: R.color.white,
-          ),
+          icon: BookingIcon.support(size: 18, color: R.color.white),
           label: Text(
             R.string.support.tr(),
             style: R.style.semiBoldNormalStyle.copyWith(color: R.color.white),

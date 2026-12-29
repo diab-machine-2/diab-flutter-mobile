@@ -11,7 +11,8 @@ class BookingSheetRow extends StatelessWidget {
     required this.onTap,
   });
 
-  final IconData icon;
+  /// 20 px; an [Icon] takes the row's colour.
+  final Widget icon;
   final String label;
   final VoidCallback onTap;
 
@@ -36,7 +37,10 @@ class BookingSheetRow extends StatelessWidget {
                 CircleAvatar(
                   radius: 20,
                   backgroundColor: R.color.backgroundColorNew,
-                  child: Icon(icon, size: 20, color: R.color.accentColor),
+                  child: IconTheme(
+                    data: IconThemeData(size: 20, color: R.color.accentColor),
+                    child: icon,
+                  ),
                 ),
                 const SizedBox(width: 12),
                 Expanded(

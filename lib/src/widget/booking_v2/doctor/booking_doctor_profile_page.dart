@@ -10,6 +10,7 @@ import '../common/booking_card.dart';
 import '../common/booking_date_format.dart';
 import '../common/booking_scaffold.dart';
 import '../common/booking_skeleton.dart';
+import '../common/booking_stars.dart';
 import '../common/booking_state_views.dart';
 import 'booking_doctor_avatar.dart';
 import 'booking_doctor_profile_cubit.dart';
@@ -37,7 +38,6 @@ Future<bool> openBookingDoctorProfile(
 ///
 /// The header and the price come from [doctor] as listed on HF2c, so they
 /// never differ from the card just tapped; the cubit brings the rest.
-// TODO(BS2b): "Đánh giá" once BE fixes the shape of `reviews` (untyped today).
 class BookingDoctorProfilePage extends StatelessWidget {
   const BookingDoctorProfilePage({
     super.key,
@@ -68,7 +68,13 @@ class BookingDoctorProfilePage extends StatelessWidget {
               BookingDoctorProfileLoaded(:final doctor) =>
                 SingleChildScrollView(
                   padding: const EdgeInsets.fromLTRB(12, 16, 12, 24),
-                  child: _Details(doctor: doctor),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _Details(doctor: doctor),
+                      _Reviews(reviews: doctor.reviews),
+                    ],
+                  ),
                 ),
             },
           ),
@@ -173,6 +179,82 @@ class _Details extends StatelessWidget {
           ],
         ],
       ),
+    );
+  }
+}
+
+/// "Đánh giá": left out until the server returns reviews.
+class _Reviews extends StatelessWidget {
+  const _Reviews({required this.reviews});
+
+  final List<BookingReview> reviews;
+
+  @override
+  Widget build(BuildContext context) {
+    final shown = [
+      for (final r in reviews)
+        if ((r.score ?? 0) > 0 ||
+            (r.label ?? '').trim().isNotEmpty ||
+            (r.comment ?? '').trim().isNotEmpty)
+          r,
+    ];
+    if (shown.isEmpty) return const SizedBox.shrink();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(4, 12, 4, 12),
+          child: Text(
+            R.string.customer_rating.tr(),
+            style: R.style.boldNormalStyle,
+          ),
+        ),
+        BookingCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final (i, review) in shown.indexed) ...[
+                if (i > 0) Divider(height: 25, color: R.color.color0xffDADEDF),
+                _Review(review: review),
+              ],
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _Review extends StatelessWidget {
+  const _Review({required this.review});
+
+  final BookingReview review;
+
+  @override
+  Widget build(BuildContext context) {
+    final score = review.score ?? 0;
+    final label = (review.label ?? '').trim();
+    final comment = (review.comment ?? '').trim();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Wrap(
+          spacing: 6,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            if (label.isNotEmpty) Text(label, style: R.style.boldNormalStyle),
+            if (score > 0)
+              Semantics(
+                label: '${score.round()}/5',
+                child: BookingStars(score: score),
+              ),
+          ],
+        ),
+        if (comment.isNotEmpty) ...[
+          const SizedBox(height: 4),
+          Text(comment, style: R.style.normalTextStyle),
+        ],
+      ],
     );
   }
 }

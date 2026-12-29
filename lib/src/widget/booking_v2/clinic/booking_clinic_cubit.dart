@@ -75,6 +75,57 @@ class BookingClinicCubit extends Cubit<BookingClinicState> {
       position: current is BookingClinicLoaded
           ? current.position
           : BookingLocation.last,
+      schedules:
+          current is BookingClinicLoaded ? current.schedules : const {},
+    ));
+  }
+
+  /// Asks for the times of [clinic]'s branches without a next free time: only
+  /// an answer without one means "Hết lịch". [retry]: ask the failed ones
+  /// again.
+  Future<void> checkBranches(BookingClinic clinic, {bool retry = false}) async {
+    final current = state;
+    final clinicId = clinic.id;
+    if (current is! BookingClinicLoaded ||
+        mode != BookingMode.offline) {
+      return;
+    }
+    final ids = [
+      for (final b in clinic.branches)
+        if (b.id case final id
+            when !b.isTemporarilyClosed &&
+                b.nextAvailableAt == null &&
+                (current.schedules[id] == null ||
+                    retry &&
+                        current.schedules[id] == BookingBranchSchedule.failed))
+          id,
+    ];
+    if (ids.isEmpty) return;
+    _setSchedules({for (final id in ids) id: BookingBranchSchedule.checking});
+    await Future.wait(ids.map((id) async {
+      final result = await _repository.slots(
+        BookingSlotQuery(
+            clinicId: clinicId, mode: BookingMode.offline, branchId: id),
+        force: retry,
+      );
+      _setSchedules({
+        id: switch (result) {
+          BookingSuccess(:final data) => data.days.any((d) => d.slots.any((s) => s.available))
+              ? BookingBranchSchedule.free
+              : BookingBranchSchedule.full,
+          BookingError() => BookingBranchSchedule.failed,
+        }
+      });
+    }));
+  }
+
+  void _setSchedules(Map<String, BookingBranchSchedule> changed) {
+    final current = state;
+    if (isClosed || current is! BookingClinicLoaded) return;
+    emit(BookingClinicLoaded(
+      current.clinics,
+      position: current.position,
+      schedules: {...current.schedules, ...changed},
     ));
   }
 
@@ -93,7 +144,8 @@ class BookingClinicCubit extends Cubit<BookingClinicState> {
     if (isClosed || position == null) return;
     final latest = state;
     if (latest is BookingClinicLoaded) {
-      emit(BookingClinicLoaded(latest.clinics, position: position));
+      emit(BookingClinicLoaded(latest.clinics,
+          position: position, schedules: latest.schedules));
     }
   }
 }

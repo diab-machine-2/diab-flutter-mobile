@@ -76,7 +76,7 @@ class _BookingJoinRoomState extends State<BookingJoinRoom> {
 }
 
 /// How often HF9 asks whether the doctor opened the room.
-const bookingRoomPollInterval = Duration(seconds: 15);
+const bookingRoomPollInterval = Duration(seconds: 10);
 
 /// Whether [a]'s room may open any moment: from half an hour before the visit
 /// to an hour after its end (a doctor running late), and not open yet.

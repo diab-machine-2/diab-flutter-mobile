@@ -14,6 +14,7 @@ import 'package:medical/src/model/response/create_calendar_response.dart';
 import 'package:medical/src/model/response/smart_goal_list_reponse.dart';
 import 'package:medical/src/model/service/api_result.dart';
 import 'package:medical/src/model/service/network_exceptions.dart';
+import 'package:medical/src/repo/booking/booking_appointment_ref.dart';
 import 'package:medical/src/repo/user/user_client.dart';
 import 'package:medical/src/service/zoom_service.dart';
 import 'package:medical/src/utils/const.dart';
@@ -22,6 +23,7 @@ import 'package:medical/src/model/repository/weight_repository.dart';
 import 'package:medical/src/widget/Bmi/bloc/bmi_bloc.dart';
 import 'package:medical/src/widget/Bmi/views/add_bmi/add_bmi_page.dart';
 import 'package:medical/src/widget/Food/widget/food_action_popup.dart';
+import 'package:medical/src/widget/booking_v2/appointments/booking_open_appointment.dart';
 import 'package:medical/src/widget/calendar/calendar_model.dart';
 import 'package:medical/src/widget/helper/tracking_manager.dart';
 import 'package:medical/src/widget/my_plan_screens/activity_tab/activity_tab/models/schedule_type.dart';
@@ -86,6 +88,7 @@ class BranchioLinkConfig {
   String? _pendingBcbCampaignName;
   String? _pendingLabResultId;
   String? _pendingWebinarId;
+  String? _pendingBookingAppointmentId;
   String? _pendingNewsDetailId;
 
   // Getter to check pending deeplinks
@@ -295,6 +298,18 @@ class BranchioLinkConfig {
       if (AppSettings.splashScreenInitDone && AppSettings.userInfo != null) {
         Observable.instance.notifyObservers([],
             notifyName: Const.NAVIGATE_TO_ACTIVITY_DETAIL);
+      }
+      return;
+    }
+
+    // Handle booking appointment deeplink (HF9). Not signed in yet: it opens
+    // after login, from checkPendingContentNavigation().
+    final bookingAppointmentId = bookingAppointmentIdOfLink(data);
+    if (bookingAppointmentId != null) {
+      if (AppSettings.splashScreenInitDone && AppSettings.userInfo != null) {
+        openBookingAppointment(navigatorKey.currentState, bookingAppointmentId);
+      } else {
+        _pendingBookingAppointmentId = bookingAppointmentId;
       }
       return;
     }
@@ -1517,6 +1532,17 @@ class BranchioLinkConfig {
           NavigatorName.webinar_info,
           arguments: {'id': wid},
         );
+      });
+    }
+
+    final bookingAppointmentId = _pendingBookingAppointmentId;
+    if (bookingAppointmentId != null &&
+        AppSettings.splashScreenInitDone &&
+        AppSettings.userInfo != null) {
+      _pendingBookingAppointmentId = null;
+      // Defer to next frame to avoid navigator assertion when called during build/init.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        openBookingAppointment(navigatorKey.currentState, bookingAppointmentId);
       });
     }
 

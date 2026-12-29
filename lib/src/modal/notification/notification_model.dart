@@ -1,3 +1,5 @@
+import 'package:medical/src/repo/booking/booking_appointment_ref.dart';
+
 import 'notification_type.dart';
 
 class NotificationModel {
@@ -93,6 +95,9 @@ class NotificationData {
   final String? webinarId;
   final String? webinarLink;
 
+  /// Set when the push is about a booking appointment.
+  final String? bookingAppointmentId;
+
   NotificationData(
       {this.surveyId,
       required this.notificationId,
@@ -102,7 +107,8 @@ class NotificationData {
       required this.notificationType,
       required this.referalCode,
       this.webinarId,
-      this.webinarLink});
+      this.webinarLink,
+      this.bookingAppointmentId});
 
   @override
   factory NotificationData.fromJson(dynamic json) {
@@ -125,6 +131,8 @@ class NotificationData {
         surveyId: json['surveyId'],
         webinarId: json['webinarId'],
         webinarLink: json['webinarLink'],
+        bookingAppointmentId: bookingAppointmentIdOfNotification(
+            type: json['type'], id: json['appointmentId']),
         notificationType: notificationTypeValue);
   }
 

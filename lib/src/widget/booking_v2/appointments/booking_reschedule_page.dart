@@ -101,6 +101,11 @@ class _RescheduleViewState extends State<_RescheduleView> {
       await _slotTaken(slot);
       return;
     }
+    if (failure.code == BookingFailure.customerOverlap) {
+      setState(() => _sending = false);
+      await showBookingOverlapDialog(context, failure);
+      return;
+    }
     setState(() {
       _sending = false;
       _failure = failure;
@@ -139,19 +144,23 @@ class _RescheduleViewState extends State<_RescheduleView> {
         ? bookingInitialSlot(state.result, current: _slot)
         : null;
     final at = BookingTime.wall(slot?.startAt);
-    void support() => showBookingSupportSheet(context, config: config);
-    final canAskForHelp = bookingHasSupport(config);
+    void support() => showBookingSupportSheet(
+          context,
+          config: config,
+          message: widget.appointment.isOnline
+              ? R.string.booking_support_message_online.tr()
+              : null,
+        );
     final header = _header();
     return PopScope<Object?>(
       canPop: !_sending,
       child: BookingScaffold(
         title: R.string.booking_time_title.tr(),
         onBack: () => Navigator.of(context).maybePop(),
-        onSupport: canAskForHelp && !_sending ? support : null,
+        onSupport: _sending ? null : support,
         bottom: switch (state) {
-          BookingTimeEmpty() => canAskForHelp
-              ? BookingButton(label: R.string.contact.tr(), onPressed: support)
-              : null,
+          BookingTimeEmpty() =>
+            BookingButton(label: R.string.contact.tr(), onPressed: support),
           BookingTimeLoading() || BookingTimeLoaded() => BookingButton(
               label: at == null
                   ? R.string.booking_time_choose.tr()

@@ -119,13 +119,13 @@ class _PhotoSourceSheet extends StatelessWidget {
             ),
             const SizedBox(height: 12),
             BookingSheetRow(
-              icon: Icons.photo_camera,
+              icon: const Icon(Icons.photo_camera),
               label: R.string.benefit_capture_btn_camera.tr(),
               onTap: () => pick(BookingPhotoSource.camera),
             ),
             const SizedBox(height: 12),
             BookingSheetRow(
-              icon: Icons.image,
+              icon: const Icon(Icons.image),
               label: R.string.benefit_capture_btn_gallery.tr(),
               onTap: () => pick(BookingPhotoSource.library),
             ),

@@ -29,6 +29,7 @@ void main() {
     WidgetTester tester,
     String bookingType, {
     bool allowed = true,
+    List<String> specialtyNames = const [],
   }) async {
     BenefitBookingQuotaGate.fetchCheck = (mode) async => ApiResult.success(
             data: BookingCheckResponse.fromJson(<String, dynamic>{
@@ -47,7 +48,8 @@ void main() {
         builder: (context) => TextButton(
           onPressed: () => openBenefitBooking(context,
               bookingType: bookingType,
-              itemArguments: const {'clinicId': 816, 'itemId': 'item-1'}),
+              itemArguments: const {'clinicId': 816, 'itemId': 'item-1'},
+              specialtyNames: specialtyNames),
           child: const Text('open'),
         ),
       ),
@@ -74,6 +76,14 @@ void main() {
     expect(route?.name, NavigatorName.booking_v2);
     expect(route?.arguments,
         {'mode': BookingMode.online, 'entryCheck': isA<Future<bool>>()});
+  });
+
+  testWidgets('ID-45: the need of the benefit goes along by name',
+      (tester) async {
+    isBookingV2Enabled = () => true;
+    final route = await open(tester, Const.BENEFIT_BOOKING_AT_CLINIC,
+        specialtyNames: const ['Cơ xương khớp']);
+    expect((route?.arguments as Map)['specialtyNames'], ['Cơ xương khớp']);
   });
 
   group('flag on: the check runs behind the open flow', () {

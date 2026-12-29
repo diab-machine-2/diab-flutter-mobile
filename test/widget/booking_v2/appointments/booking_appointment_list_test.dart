@@ -24,6 +24,10 @@ class _Paged extends BookingMockSource {
   int size = 20;
   final List<String> asked = [];
 
+  /// Ids listed under "Đã qua" whatever their status, as the server does once
+  /// their time is over.
+  final Set<String> past = {};
+
   /// Holds the "Đã qua" answer back until completed.
   Completer<void>? pastAnswers;
 
@@ -32,7 +36,14 @@ class _Paged extends BookingMockSource {
     asked.add('$tab|$cursor');
     if (tab == 'past') await pastAnswers?.future;
     final all = await super.appointments(tab: tab, cursor: cursor) as Map;
-    final items = all['data']['items'] as List;
+    var items = all['data']['items'] as List;
+    if (past.isNotEmpty) {
+      final other = await super.appointments(
+          tab: tab == 'past' ? 'upcoming' : 'past') as Map;
+      items = [...items, ...other['data']['items'] as List]
+          .where((a) => past.contains(a['id']) == (tab == 'past'))
+          .toList();
+    }
     final from = int.parse(cursor ?? '0');
     final to = (from + size).clamp(0, items.length);
     return {
@@ -146,6 +157,38 @@ void main() {
       await pumpEventQueue();
       expect(times(cubit), ['12T13:30']);
       expect(source.asked, isEmpty);
+    });
+
+    test('ID-49: reading a past visit still confirmed keeps it in "Đã qua"',
+        () async {
+      final b = await book(day: 7);
+      now = DateTime.utc(2027, 1, 9);
+      source.past.add(b.id);
+      final upcoming =
+          BookingAppointmentListCubit(repository, BookingAppointmentTab.upcoming);
+      final past =
+          BookingAppointmentListCubit(repository, BookingAppointmentTab.past);
+      addTearDown(upcoming.close);
+      addTearDown(past.close);
+      await upcoming.load();
+      await past.load();
+      expect(times(past), ['07T13:30']);
+
+      await repository.appointment(b.id, force: true);
+      await pumpEventQueue();
+      expect(times(past), ['07T13:30']);
+      expect(times(upcoming), isEmpty);
+      expect(
+          repository
+              .peekAppointments(tab: 'past')
+              ?.items
+              .map((a) => a.id),
+          [b.id]);
+      expect(
+          repository
+              .peekAppointments(tab: 'upcoming')
+              ?.items,
+          isEmpty);
     });
 
     test('a failed refresh keeps the list and says so', () async {

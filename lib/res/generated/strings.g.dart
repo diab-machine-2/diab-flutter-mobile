@@ -1964,13 +1964,13 @@ class Strings {
   String get booking_leave_stay => 'booking_leave_stay';
   String get booking_support_title => 'booking_support_title';
   String get booking_support_message => 'booking_support_message';
+  String get booking_support_message_online => 'booking_support_message_online';
   String get booking_support_call => 'booking_support_call';
   String get booking_support_zalo => 'booking_support_zalo';
   String get booking_support_open_failed => 'booking_support_open_failed';
   String get booking_load_error_title => 'booking_load_error_title';
   String get booking_status_waiting_payment => 'booking_status_waiting_payment';
   String get booking_status_waiting_confirm => 'booking_status_waiting_confirm';
-  String get booking_status_waiting_doctor => 'booking_status_waiting_doctor';
   String get booking_status_in_progress => 'booking_status_in_progress';
   String get booking_status_completed => 'booking_status_completed';
   String get booking_status_no_show => 'booking_status_no_show';
@@ -1989,6 +1989,7 @@ class Strings {
   String get booking_branch_count => 'booking_branch_count';
   String get booking_branch_full => 'booking_branch_full';
   String get booking_branch_closed => 'booking_branch_closed';
+  String get booking_branch_unknown => 'booking_branch_unknown';
   String get booking_distance_km => 'booking_distance_km';
   String get booking_directions => 'booking_directions';
   String get booking_map_apps => 'booking_map_apps';
@@ -2006,6 +2007,7 @@ class Strings {
   String get booking_doctor_session_slots => 'booking_doctor_session_slots';
   String get booking_doctor_other_days => 'booking_doctor_other_days';
   String get booking_doctor_empty => 'booking_doctor_empty';
+  String get booking_doctor_empty_let_diab => 'booking_doctor_empty_let_diab';
   String get booking_doctor_profile_open => 'booking_doctor_profile_open';
   String get booking_doctor_expertise => 'booking_doctor_expertise';
   String get booking_doctor_choose_this => 'booking_doctor_choose_this';
@@ -2057,6 +2059,8 @@ class Strings {
   String get booking_slot_taken_title => 'booking_slot_taken_title';
   String get booking_slot_taken_message => 'booking_slot_taken_message';
   String get booking_choose_other_time => 'booking_choose_other_time';
+  String get booking_overlap_title => 'booking_overlap_title';
+  String get booking_err_customer_overlap => 'booking_err_customer_overlap';
   String get booking_price_changed_title => 'booking_price_changed_title';
   String get booking_price_changed_message => 'booking_price_changed_message';
   String get booking_understood => 'booking_understood';
@@ -2064,7 +2068,6 @@ class Strings {
   String get booking_done_waiting_doctor => 'booking_done_waiting_doctor';
   String get booking_view_appointment => 'booking_view_appointment';
   String get booking_payment_title => 'booking_payment_title';
-  String get booking_payment_opening => 'booking_payment_opening';
   String get booking_payment_holding => 'booking_payment_holding';
   String get booking_payment_wait => 'booking_payment_wait';
   String get booking_payment_step_received => 'booking_payment_step_received';
@@ -2076,6 +2079,7 @@ class Strings {
   String get booking_payment_failed_message => 'booking_payment_failed_message';
   String get booking_payment_open_error => 'booking_payment_open_error';
   String get booking_payment_too_fast => 'booking_payment_too_fast';
+  String get booking_retry_in => 'booking_retry_in';
   String get booking_payment_expired_title => 'booking_payment_expired_title';
   String get booking_payment_expired_message => 'booking_payment_expired_message';
   String get booking_payment_rebook => 'booking_payment_rebook';
@@ -2101,6 +2105,15 @@ class Strings {
       'booking_join_room_failed_title';
   String get booking_join_room_failed_message =>
       'booking_join_room_failed_message';
+  String get booking_device_check => 'booking_device_check';
+  String get booking_device_preview => 'booking_device_preview';
+  String get booking_device_camera => 'booking_device_camera';
+  String get booking_device_microphone => 'booking_device_microphone';
+  String get booking_device_checking => 'booking_device_checking';
+  String get booking_device_ready => 'booking_device_ready';
+  String get booking_device_denied => 'booking_device_denied';
+  String get booking_device_unavailable => 'booking_device_unavailable';
+  String get booking_device_done => 'booking_device_done';
   String get booking_cancel_action => 'booking_cancel_action';
   String get booking_cancel_keep => 'booking_cancel_keep';
   String get booking_cancel_title => 'booking_cancel_title';
@@ -2109,7 +2122,6 @@ class Strings {
   String get booking_cancel_done => 'booking_cancel_done';
   String get booking_notice_in_progress => 'booking_notice_in_progress';
   String get booking_notice_in_progress_offline => 'booking_notice_in_progress_offline';
-  String get booking_notice_in_progress_desk => 'booking_notice_in_progress_desk';
   String get booking_notice_in_progress_online => 'booking_notice_in_progress_online';
   String get booking_notice_completed => 'booking_notice_completed';
   String get booking_notice_completed_message => 'booking_notice_completed_message';

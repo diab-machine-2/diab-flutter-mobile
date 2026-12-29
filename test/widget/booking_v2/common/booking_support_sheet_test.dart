@@ -53,23 +53,21 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  group('bookingHasSupport', () {
-    test('false without any usable channel', () {
-      expect(bookingHasSupport(null), isFalse);
-      expect(bookingHasSupport(BookingConfig()), isFalse);
-      expect(
-          bookingHasSupport(BookingConfig(supportHotline: '  ', zaloOaUrl: '')),
-          isFalse);
-      expect(bookingHasSupport(BookingConfig(zaloOaUrl: 'http://zalo.me/x')),
-          isFalse);
-      expect(bookingHasSupport(BookingConfig(zaloOaUrl: 'javascript:alert(1)')),
-          isFalse);
+  // The channels of the benefit screens' support sheet.
+  const appHotline = '0931888832';
+  const appZalo = 'https://zalo.me/4592543430802584018';
+
+  group('bookingHotline', () {
+    test("the server's number first", () {
+      expect(bookingHotline(BookingConfig(supportHotline: ' 1900 8888 ')),
+          '1900 8888');
     });
 
-    test('true with either channel', () {
-      expect(bookingHasSupport(BookingConfig(supportHotline: '8888')), isTrue);
-      expect(bookingHasSupport(BookingConfig(zaloOaUrl: 'zalo://diab/oa')),
-          isTrue);
+    test("the app's number when the server has none", () {
+      expect(bookingHotline(null), appHotline);
+      expect(bookingHotline(BookingConfig()), appHotline);
+      expect(bookingHotline(BookingConfig(supportHotline: '  ')), appHotline);
+      expect(bookingHotline(BookingConfig(supportHotline: 'n/a')), appHotline);
     });
   });
 
@@ -98,22 +96,41 @@ void main() {
     expect(find.textContaining('hỏi đường'), findsNothing);
   });
 
-  testWidgets('a missing channel has no row', (tester) async {
-    await open(tester, BookingConfig(supportHotline: '8888', zaloOaUrl: ' '));
-    expect(find.text('Gọi tổng đài 8888'), findsOneWidget);
-    expect(find.text(zaloRow), findsNothing);
+  testWidgets("no settings from the server: the app's own channels",
+      (tester) async {
+    await open(tester, null);
+    expect(find.text('Gọi tổng đài $appHotline'), findsOneWidget);
+    await tester.tap(find.text('Gọi tổng đài $appHotline'));
+    await tester.tap(find.text(zaloRow));
+    await tester.pumpAndSettle();
+    expect(launched, [
+      ('tel:$appHotline', LaunchMode.platformDefault),
+      (appZalo, LaunchMode.externalApplication),
+    ]);
   });
 
-  testWidgets('Zalo only: no hotline row', (tester) async {
-    await open(tester, BookingConfig(zaloOaUrl: 'https://zalo.me/diab'));
-    expect(find.text(zaloRow), findsOneWidget);
-    expect(find.textContaining('Gọi tổng đài'), findsNothing);
+  testWidgets('each channel falls back on its own', (tester) async {
+    await open(tester, BookingConfig(supportHotline: '1900 8888'));
+    expect(find.text('Gọi tổng đài 1900 8888'), findsOneWidget);
+    await tester.tap(find.text(zaloRow));
+    await tester.pumpAndSettle();
+    expect(launched, [(appZalo, LaunchMode.externalApplication)]);
   });
 
-  testWidgets('does not open without any channel', (tester) async {
-    await open(tester, BookingConfig());
-    expect(find.text(title), findsNothing);
-  });
+  for (final url in [
+    '',
+    ' ',
+    'http://zalo.me/x',
+    'javascript:alert(1)',
+    'zalo',
+  ]) {
+    testWidgets('an unusable Zalo link "$url" is replaced', (tester) async {
+      await open(tester, BookingConfig(zaloOaUrl: url));
+      await tester.tap(find.text(zaloRow));
+      await tester.pumpAndSettle();
+      expect(launched, [(appZalo, LaunchMode.externalApplication)]);
+    });
+  }
 
   testWidgets('launches the dialer and Zalo', (tester) async {
     await open(

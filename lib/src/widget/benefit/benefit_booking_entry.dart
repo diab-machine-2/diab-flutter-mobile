@@ -16,7 +16,8 @@ import 'package:medical/src/widget/booking_v2/booking_v2_flag.dart';
 ///
 /// [itemArguments]: the bundle item's own route arguments. Only the old flow
 /// takes them: its `specialtyId` / `clinicId` are Docosan ids, which the new
-/// booking system does not know.
+/// booking system does not know. The new flow finds the item's need by
+/// [specialtyNames] and then skips "Nhu cầu khám".
 ///
 // TODO(BE): voucher and quota (feedback doc, rows 35-37). Until then these
 // bookings pay like any other one (decided 2026-12-23) and are not counted
@@ -26,11 +27,14 @@ Future<void> openBenefitBooking(
   required String bookingType,
   bool showViewBenefits = true,
   Map<String, dynamic> itemArguments = const {},
+  List<String> specialtyNames = const [],
 }) async {
   final atClinic = bookingType == Const.BENEFIT_BOOKING_AT_CLINIC;
   if (isBookingV2Enabled()) {
     return _openBookingV2(context,
-        atClinic: atClinic, showViewBenefits: showViewBenefits);
+        atClinic: atClinic,
+        showViewBenefits: showViewBenefits,
+        specialtyNames: specialtyNames);
   }
   final allowed = await BenefitBookingQuotaGate.ensure(context,
       atClinic: atClinic, showViewBenefits: showViewBenefits);
@@ -50,6 +54,7 @@ Future<void> _openBookingV2(
   BuildContext context, {
   required bool atClinic,
   required bool showViewBenefits,
+  required List<String> specialtyNames,
 }) async {
   final blocking = BenefitBookingQuotaGate.blockingCheck(
           AppRepository.benefitBookingMode(atClinic))
@@ -60,6 +65,7 @@ Future<void> _openBookingV2(
   var open = true;
   navigator.pushNamed(NavigatorName.booking_v2, arguments: {
     'mode': atClinic ? BookingMode.offline : BookingMode.online,
+    if (specialtyNames.isNotEmpty) 'specialtyNames': specialtyNames,
     'entryCheck': blocking.then((blocked) => blocked == null),
   }).whenComplete(() => open = false);
 

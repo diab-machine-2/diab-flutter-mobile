@@ -1,3 +1,5 @@
+import 'package:medical/src/repo/booking/booking_appointment_ref.dart';
+
 import 'notification_type.dart';
 
 class NotificationListModel {
@@ -15,6 +17,9 @@ class NotificationListModel {
   final int? notificationType;
   final int? messageType;
   final String? surveyId;
+
+  /// Set when the item is about a booking appointment.
+  final String? bookingAppointmentId;
 
   NotificationActionType get actionType =>
       NotificationActionExtend.getNotificationActionTypeFromIndexInteger(
@@ -35,6 +40,7 @@ class NotificationListModel {
     this.notificationType,
     this.surveyId,
     this.messageType,
+    this.bookingAppointmentId,
   });
 
   @override
@@ -58,6 +64,8 @@ class NotificationListModel {
       notificationType: notification['notificationType'],
       messageType: notification['messageType'],
       surveyId: notification['surveyId'],
+      bookingAppointmentId: bookingAppointmentIdOfNotification(
+          type: notification['type'], id: notification['appointmentId']),
     );
   }
 

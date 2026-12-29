@@ -221,7 +221,7 @@ void main() {
     const labels = {
       BookingAppointmentStatus.waitingPayment: 'Chờ thanh toán',
       BookingAppointmentStatus.waitingConfirm: 'Chờ xác nhận',
-      BookingAppointmentStatus.waitingDoctor: 'Chờ xếp bác sĩ',
+      BookingAppointmentStatus.waitingDoctor: 'Chờ xác nhận',
       BookingAppointmentStatus.confirmed: 'Đã xác nhận',
       BookingAppointmentStatus.inProgress: 'Đang khám',
       BookingAppointmentStatus.completed: 'Đã khám',
@@ -277,6 +277,19 @@ void main() {
         home: const Scaffold(body: Center(child: chip)),
       );
       expect(find.text('Cancelled'), findsOneWidget);
+    });
+
+    testWidgets("no doctor yet: the design's label, not the server's",
+        (tester) async {
+      await _pump(
+        tester,
+        const BookingStatusChip(
+          status: BookingAppointmentStatus.waitingDoctor,
+          serverLabel: 'Chờ xếp bác sĩ',
+        ),
+      );
+      expect(find.text('Chờ xác nhận'), findsOneWidget);
+      expect(find.text('Chờ xếp bác sĩ'), findsNothing);
     });
 
     testWidgets('unknown without a server label shows nothing', (tester) async {

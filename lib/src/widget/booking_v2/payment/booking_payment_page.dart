@@ -22,55 +22,92 @@ import '../flow/booking_flow_cubit.dart';
 import 'booking_payment_cubit.dart';
 import 'booking_payment_gateway.dart';
 
-/// Pays an appointment still waiting for it, from HF9.
+/// A payment of [appointment], to [BookingPaymentCubit.start] from the screen
+/// that has the "Thanh toán" button: VNPAY opens right over it (PO: HF5b is
+/// VNPAY's own page, with no screen before it). Then [BookingPaymentPage] takes
+/// it over; until then its creator closes it.
+BookingPaymentCubit newBookingPayment(
+        BookingRepository repository, BookingAppointment appointment) =>
+    BookingPaymentCubit(repository, bookingPaymentGateway(), appointment);
+
+/// What became of [payment], started from HF9.
 Route<void> bookingPaymentRoute(
-  BookingAppointment appointment, {
+  BookingPaymentCubit payment, {
   required BookingRepository repository,
 }) =>
-    MaterialPageRoute<void>(
-      builder: (_) => BlocProvider(
+    bookingInstantRoute(
+      (_) => BlocProvider(
         create: (_) => BookingFlowCubit(repository),
-        child: BookingPaymentPage(appointment: appointment, standalone: true),
+        child: BookingPaymentPage(payment: payment, standalone: true),
       ),
     );
 
-/// Paying for the booked [appointment]: opens VNPAY at once (PO: HF5b is
-/// VNPAY's own page), then HF5c while the server settles it, then HF6 or
+/// Asks before giving up a payment while the time is held.
+Future<bool> confirmLeaveBookingPayment(BuildContext context) =>
+    showBookingConfirmDialog(
+      context,
+      title: R.string.booking_payment_leave_title.tr(),
+      message: R.string.booking_payment_leave_message.tr(),
+      cancelLabel: R.string.booking_leave_stay.tr(),
+      confirmLabel: R.string.exit.tr(),
+      destructive: true,
+    );
+
+/// Back from VNPAY: HF5c while the server settles [payment], then HF6 or
 /// TT1.
 class BookingPaymentPage extends StatelessWidget {
   const BookingPaymentPage({
     super.key,
-    required this.appointment,
+    required this.payment,
     this.standalone = false,
-    this.create,
   });
 
-  final BookingAppointment appointment;
+  /// Already started; closed with this page.
+  final BookingPaymentCubit payment;
 
   /// Opened from HF9 ([bookingPaymentRoute]) instead of the booking flow:
   /// there is no earlier step to go back to.
   final bool standalone;
 
-  /// Tests pass a cubit with short waits.
-  final BookingPaymentCubit Function(BookingFlowCubit flow)? create;
-
   @override
-  Widget build(BuildContext context) {
-    final flow = context.read<BookingFlowCubit>();
-    return BlocProvider(
-      create: (_) => (create?.call(flow) ??
-          BookingPaymentCubit(
-              flow.repository, bookingPaymentGateway(), appointment))
-        ..pay(),
-      child: _BookingPaymentView(standalone: standalone),
-    );
-  }
+  Widget build(BuildContext context) => BlocProvider(
+        // Not lazy: it must be closed even when never read.
+        lazy: false,
+        create: (_) => payment,
+        child: _BookingPaymentView(standalone: standalone),
+      );
 }
 
-class _BookingPaymentView extends StatelessWidget {
+class _BookingPaymentView extends StatefulWidget {
   const _BookingPaymentView({required this.standalone});
 
   final bool standalone;
+
+  @override
+  State<_BookingPaymentView> createState() => _BookingPaymentViewState();
+}
+
+class _BookingPaymentViewState extends State<_BookingPaymentView> {
+  bool get standalone => widget.standalone;
+
+  @override
+  void initState() {
+    super.initState();
+    // Found paid before the gateway even opened: no change to listen for.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final state = context.read<BookingPaymentCubit>().state;
+      if (state is BookingPaymentPaid) _finish(state);
+    });
+  }
+
+  bool _finished = false;
+
+  void _finish(BookingPaymentPaid state) {
+    if (_finished) return;
+    _finished = true;
+    finishBooking(context, state.appointment, standalone: standalone);
+  }
 
   /// The held time is lost. In the flow: pick another one, every other
   /// choice kept. From HF9: a new booking.
@@ -108,14 +145,7 @@ class _BookingPaymentView extends StatelessWidget {
       case BookingPaymentOpening():
       case BookingPaymentFailed():
       case BookingPaymentOpenError():
-        final leave = await showBookingConfirmDialog(
-          context,
-          title: R.string.booking_payment_leave_title.tr(),
-          message: R.string.booking_payment_leave_message.tr(),
-          cancelLabel: R.string.booking_leave_stay.tr(),
-          confirmLabel: R.string.exit.tr(),
-          destructive: true,
-        );
+        final leave = await confirmLeaveBookingPayment(context);
         if (leave && context.mounted) await leaveBookingFlow(context);
     }
   }
@@ -134,21 +164,19 @@ class _BookingPaymentView extends StatelessWidget {
       },
       child: BlocConsumer<BookingPaymentCubit, BookingPaymentUiState>(
         listener: (context, state) {
-          if (state is BookingPaymentPaid) {
-            finishBooking(context, state.appointment,
-                standalone: standalone);
-          }
+          if (state is BookingPaymentPaid) _finish(state);
         },
         builder: (context, state) {
+          final opening = state is BookingPaymentOpening;
           final retry = BookingButton(
             label: R.string.retry.tr(),
+            loading: opening,
             onPressed: cubit.pay,
           );
-          final (Widget body, Widget? bottom) = switch (state) {
-            BookingPaymentOpening() => (
-                _Processing(title: R.string.booking_payment_opening.tr()),
-                null
-              ),
+          final (Widget body, Widget? bottom) =
+              switch (opening ? state.previous ?? state : state) {
+            // Never shown: this page opens once the first try is over.
+            BookingPaymentOpening() => (const SizedBox.shrink(), null),
             BookingPaymentConfirming() => (
                 _Processing(
                   title: R.string.booking_payment_holding.tr(),
@@ -199,7 +227,11 @@ class _BookingPaymentView extends StatelessWidget {
                       : failure?.displayMessage ??
                           R.string.booking_payment_failed_message.tr(),
                 ),
-                retry
+                switch (failure?.retryAfterSeconds) {
+                  final seconds? when !opening =>
+                    _LockedRetry(seconds: seconds, onRetry: cubit.pay),
+                  _ => retry,
+                }
               ),
             BookingPaymentHoldExpired() => (
                 _Result(
@@ -220,7 +252,7 @@ class _BookingPaymentView extends StatelessWidget {
           return BookingScaffold(
             title: R.string.booking_payment_title.tr(),
             onBack: () => _back(context),
-            onSupport: canAskForHelp && bookingHasSupport(config)
+            onSupport: canAskForHelp
                 ? () => showBookingSupportSheet(context, config: config)
                 : null,
             bottom: bottom,
@@ -232,17 +264,56 @@ class _BookingPaymentView extends StatelessWidget {
   }
 }
 
+/// "Thử lại" after too many payment links: locked for as long as the server
+/// asks, counting down.
+class _LockedRetry extends StatefulWidget {
+  const _LockedRetry({required this.seconds, required this.onRetry});
+
+  final int seconds;
+  final VoidCallback onRetry;
+
+  @override
+  State<_LockedRetry> createState() => _LockedRetryState();
+}
+
+class _LockedRetryState extends State<_LockedRetry> {
+  late int _left = widget.seconds;
+  late final Timer _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      setState(() => _left--);
+      if (_left <= 0) timer.cancel();
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => BookingButton(
+        label: _left > 0
+            ? R.string.booking_retry_in.tr(args: ['$_left'])
+            : R.string.retry.tr(),
+        onPressed: _left > 0 ? null : widget.onRetry,
+      );
+}
+
 /// HF5c: rings around the calendar; the steps from [activeStep] on are
-/// still to come. No steps before the gateway.
+/// still to come.
 class _Processing extends StatelessWidget {
-  const _Processing({required this.title, this.activeStep});
+  const _Processing({required this.title, required this.activeStep});
 
   final String title;
-  final int? activeStep;
+  final int activeStep;
 
   @override
   Widget build(BuildContext context) {
-    final activeStep = this.activeStep;
     final steps = [
       R.string.booking_payment_step_received.tr(),
       R.string.booking_payment_step_confirming.tr(),
@@ -268,24 +339,22 @@ class _Processing extends StatelessWidget {
             textAlign: TextAlign.center,
             style: R.style.normalTextStyle.neutral3,
           ),
-          if (activeStep != null) ...[
-            const SizedBox(height: 24),
-            BookingCard(
-              padding: const EdgeInsets.all(20),
-              child: Column(
-                children: [
-                  for (final (i, step) in steps.indexed) ...[
-                    if (i > 0) const SizedBox(height: 18),
-                    _StepLine(
-                      label: step,
-                      done: i < activeStep,
-                      active: i == activeStep,
-                    ),
-                  ],
+          const SizedBox(height: 24),
+          BookingCard(
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              children: [
+                for (final (i, step) in steps.indexed) ...[
+                  if (i > 0) const SizedBox(height: 18),
+                  _StepLine(
+                    label: step,
+                    done: i < activeStep,
+                    active: i == activeStep,
+                  ),
                 ],
-              ),
+              ],
             ),
-          ],
+          ),
         ],
       ),
     );

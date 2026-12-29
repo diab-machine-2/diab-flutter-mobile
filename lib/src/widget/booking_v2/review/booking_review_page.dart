@@ -8,6 +8,7 @@ import 'package:medical/src/repo/booking/booking_result.dart';
 import 'package:medical/src/repo/booking/booking_time.dart';
 import 'package:medical/src/widget/subscription/phone_validation_helper.dart';
 
+import '../appointments/booking_device_check_page.dart';
 import '../booking_v2_flow_page.dart';
 import '../common/booking_button.dart';
 import '../common/booking_dashed_line.dart';
@@ -22,6 +23,9 @@ import '../common/booking_state_views.dart';
 import '../common/booking_support_sheet.dart';
 import '../doctor/booking_doctor_avatar.dart';
 import '../flow/booking_flow_cubit.dart';
+import '../payment/booking_payment_cubit.dart';
+import '../payment/booking_payment_page.dart';
+import '../time/booking_slot_view.dart';
 import 'booking_patient.dart';
 
 /// HF5 "Thông tin lịch hẹn" (5b–5f): everything picked, then "Đặt lịch", or
@@ -49,6 +53,33 @@ class _BookingReviewPageState extends State<BookingReviewPage> {
   /// Why the last try failed (5e).
   BookingFailure? _failure;
   bool _busy = false;
+
+  /// Booked; VNPAY is opening over this screen, or is open.
+  BookingPaymentCubit? _payment;
+
+  @override
+  void dispose() {
+    _payment?.close();
+    super.dispose();
+  }
+
+  Future<void> _pay(BookingAppointment booked) async {
+    final payment = newBookingPayment(
+        context.read<BookingFlowCubit>().repository, booked);
+    setState(() => _payment = payment);
+    await payment.start();
+    if (!mounted) return;
+    // The payment page closes it from here on.
+    setState(() => _payment = null);
+    pushBookingStep(context, BookingStep.payment, arguments: payment);
+  }
+
+  /// Already booked: leaving gives the payment up, like on its own page.
+  Future<void> _leavePayment() async {
+    if (await confirmLeaveBookingPayment(context) && mounted) {
+      await leaveBookingFlow(context);
+    }
+  }
 
   Future<void> _submit() async {
     if (_busy) return;
@@ -79,13 +110,16 @@ class _BookingReviewPageState extends State<BookingReviewPage> {
     switch (result) {
       case BookingSuccess(:final data):
         if (data.status == BookingAppointmentStatus.waitingPayment) {
-          pushBookingStep(context, BookingStep.payment, arguments: data);
+          await _pay(data);
         } else {
           await finishBooking(context, data);
         }
       case BookingError(:final failure)
           when failure.code == BookingFailure.slotTaken:
         await _slotTaken(slot);
+      case BookingError(:final failure)
+          when failure.code == BookingFailure.customerOverlap:
+        await _overlap(failure, slot);
       case BookingError(:final failure)
           when failure.code == BookingFailure.priceChanged &&
               failure.newPrice != null:
@@ -114,6 +148,20 @@ class _BookingReviewPageState extends State<BookingReviewPage> {
     if (mounted) reopenBookingTime(context);
   }
 
+  /// The user is booked elsewhere at that time: trying again cannot help, so
+  /// on to another time, starting from the same day.
+  Future<void> _overlap(BookingFailure failure, BookingSlot? slot) async {
+    await showBookingOverlapDialog(context, failure);
+    if (!mounted) return;
+    final startAt = slot?.startAt ?? '';
+    reopenBookingTime(
+      context,
+      hint: startAt.length < 10
+          ? null
+          : BookingSlotHint(date: startAt.substring(0, 10)),
+    );
+  }
+
   /// Shows the new price here before the user books again.
   Future<void> _priceChanged(int price) async {
     context.read<BookingFlowCubit>().acceptNewPrice(price);
@@ -138,11 +186,13 @@ class _BookingReviewPageState extends State<BookingReviewPage> {
     final pays = flow.stepAfter(BookingStep.review) == BookingStep.payment;
     final branch = flow.branch ??
         flow.clinic?.branchById(flow.slot?.branchId);
-    return BookingScaffold(
+    final paying = _payment != null;
+    final locked = flow.submitting || paying;
+    final page = BookingScaffold(
       title: R.string.booking_review_title.tr(),
       backgroundColor: R.color.white,
       onBack: () => popBookingStep(context),
-      onSupport: failure != null && bookingHasSupport(config)
+      onSupport: failure != null
           ? () => showBookingSupportSheet(context, config: config)
           : null,
       bottom: BookingButton(
@@ -153,7 +203,7 @@ class _BookingReviewPageState extends State<BookingReviewPage> {
                 : pays
                     ? R.string.booking_payment_title.tr()
                     : R.string.booking_submit.tr(),
-        loading: flow.submitting,
+        loading: locked,
         onPressed: flow.canSubmit ? _submit : null,
       ),
       body: ListView(
@@ -167,7 +217,7 @@ class _BookingReviewPageState extends State<BookingReviewPage> {
             ),
             const SizedBox(height: 20),
           ],
-          _TimeHeader(flow: flow),
+          _TimeHeader(flow: flow, locked: locked),
           const SizedBox(height: 20),
           const BookingDashedLine(),
           const SizedBox(height: 20),
@@ -178,15 +228,14 @@ class _BookingReviewPageState extends State<BookingReviewPage> {
               branch: branch,
             )
           else
-            // TODO(VK1): "Kiểm tra camera & mic" goes here once the device
-            // check screen exists (it comes with the online visit).
             BookingInfoRow(
-              leading: BookingClinicLogo(
+              leading: BookingOnlineClinicLogo(
                 name: flow.clinic?.name,
                 logoUrl: flow.clinic?.logoUrl,
               ),
               title: flow.clinic?.name ?? '',
               titleColor: R.color.accentColor,
+              below: BookingDeviceCheckLink(config: config),
             ),
           const SizedBox(height: 28),
           _DoctorRow(flow: flow),
@@ -205,7 +254,7 @@ class _BookingReviewPageState extends State<BookingReviewPage> {
             const SizedBox(height: 24),
             _ReasonCard(
               flow: flow,
-              onEdit: flow.submitting
+              onEdit: locked
                   ? null
                   : () => popToBookingStep(context, BookingStep.reason),
             ),
@@ -213,13 +262,21 @@ class _BookingReviewPageState extends State<BookingReviewPage> {
         ],
       ),
     );
+    return PopScope<Object?>(
+      canPop: !paying,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && paying) _leavePayment();
+      },
+      child: page,
+    );
   }
 }
 
 class _TimeHeader extends StatelessWidget {
-  const _TimeHeader({required this.flow});
+  const _TimeHeader({required this.flow, required this.locked});
 
   final BookingFlowState flow;
+  final bool locked;
 
   @override
   Widget build(BuildContext context) {
@@ -246,9 +303,8 @@ class _TimeHeader extends StatelessWidget {
               const SizedBox(height: 8),
               BookingEditButton(
                 showLabel: true,
-                onPressed: flow.submitting
-                    ? null
-                    : () => restartBookingFromPlace(context),
+                onPressed:
+                    locked ? null : () => restartBookingFromPlace(context),
               ),
             ],
           ),

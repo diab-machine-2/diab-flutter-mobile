@@ -123,9 +123,7 @@ class _BookingTimeViewState extends State<_BookingTimeView> {
       child: BookingScaffold(
         title: R.string.booking_time_title.tr(),
         onBack: () => popBookingStep(context),
-        onSupport: bookingHasSupport(config)
-            ? () => showBookingSupportSheet(context, config: config)
-            : null,
+        onSupport: () => showBookingSupportSheet(context, config: config),
         bottom: switch (state) {
           BookingTimeEmpty() => BookingButton(
               label: _NoTime.of(flow).action,

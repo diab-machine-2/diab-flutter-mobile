@@ -131,7 +131,9 @@ class _BookingDoctorViewState extends State<_BookingDoctorView> {
         BookingDoctorEmpty() => withDiab(BookingEmptyView(
             icon: Icons.person_search_outlined,
             title: R.string.booking_doctor_empty.tr(),
-            message: R.string.booking_try_later.tr(),
+            message: diab
+                ? R.string.booking_doctor_empty_let_diab.tr()
+                : R.string.booking_try_later.tr(),
           )),
         BookingDoctorLoaded(:final doctors) => ListView(
             padding: const EdgeInsets.fromLTRB(12, 12, 12, 24),

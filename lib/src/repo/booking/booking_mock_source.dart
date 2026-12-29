@@ -184,8 +184,8 @@ class BookingMockSource implements BookingDataSource {
           {'id': _specialtyDiabetes, 'name': 'Đái tháo đường'},
           {'id': _specialtyNutrition, 'name': 'Dinh dưỡng'},
         ],
-        'ratingAverage': null,
-        'ratingCount': 0,
+        'ratingAverage': 5.0,
+        'ratingCount': 126,
         'nextOnlineAvailableAt': _at(1, 8, 0),
         'branches': online
             ? []
@@ -266,10 +266,23 @@ class BookingMockSource implements BookingDataSource {
             {'date': _date(3), 'period': 'morning', 'availableCount': 6},
           ],
           'visitedBefore': true,
-          'ratingAverage': null,
-          'ratingCount': 0,
-          'ratingLabel': null,
-          'reviews': [],
+          'ratingAverage': 4.5,
+          'ratingCount': 2,
+          'ratingLabel': 'Xuất sắc',
+          'reviews': [
+            {
+              'score': 5,
+              'label': 'Xuất sắc',
+              'comment': 'Bác sĩ chuyên nghiệp, tư vấn rất chi tiết.',
+              'createdAt': _at(-3, 9, 0),
+            },
+            {
+              'score': 4,
+              'label': 'Tốt',
+              'comment': 'Bác sĩ giải thích dễ hiểu.',
+              'createdAt': _at(-7, 15, 0),
+            },
+          ],
         }
       : {
           'id': _doctorMinh,
@@ -371,7 +384,9 @@ class BookingMockSource implements BookingDataSource {
               final end = begin.add(const Duration(minutes: 30));
               final past = !begin.isAfter(now);
               // Deterministic "full" slots so the grid looks lived-in.
-              final full = !past && (begin.hour * 60 + begin.minute + d) % 7 == 0;
+              final full = !past &&
+                  (branchId == _branchAnPhu ||
+                      (begin.hour * 60 + begin.minute + d) % 7 == 0);
               final zoomFull = !past && !full && mode == 'online' && begin.hour == 10;
               slotList.add({
                 'startAt': _iso(begin),

@@ -14,6 +14,7 @@ import 'package:medical/src/widget/booking_v2/appointments/booking_join_room.dar
 import 'package:medical/src/widget/booking_v2/appointments/booking_reschedule_page.dart';
 import 'package:medical/src/widget/booking_v2/booking_v2_flow_page.dart';
 import 'package:medical/src/widget/booking_v2/common/booking_button.dart';
+import 'package:medical/src/widget/booking_v2/payment/booking_payment_gateway.dart';
 import 'package:medical/src/widget/booking_v2/payment/booking_payment_page.dart';
 
 import '../../../helpers/localized_app.dart';
@@ -50,6 +51,17 @@ class _Source extends BookingMockSource {
   Future<dynamic> reschedule(String id, RescheduleBookingRequest body) {
     moved.add(body);
     return super.reschedule(id, body);
+  }
+}
+
+class _Gateway implements BookingPaymentGateway {
+  int opened = 0;
+  final Completer<BookingGatewayReturn> closed = Completer();
+
+  @override
+  Future<BookingGatewayReturn> open(String paymentUrl) {
+    opened++;
+    return closed.future;
   }
 }
 
@@ -133,6 +145,32 @@ void main() {
     expect(button('Huỷ lịch'), findsOneWidget);
     expect(button('Đổi lịch'), findsOneWidget);
     expect(find.text('Vào phòng khám'), findsNothing);
+  });
+
+  testWidgets('ID-52: opening a cancelled visit shows no "Đã huỷ lịch hẹn"',
+      (tester) async {
+    await open(tester, patch: {
+      'status': 'CANCELLED',
+      'statusLabel': 'Đã huỷ',
+      'canCancel': false,
+      'canReschedule': false,
+    });
+    expect(find.text('Đã huỷ'), findsOneWidget);
+    expect(find.text('Đã huỷ lịch hẹn'), findsNothing);
+  });
+
+  testWidgets('ID-47, ID-50: online, the camera check and how to get help',
+      (tester) async {
+    await open(tester, online: true, patch: {
+      'status': 'CONFIRMED',
+      'statusLabel': 'Đã xác nhận',
+      'holdExpiresAt': null,
+    });
+    expect(find.text('Kiểm tra camera & mic'), findsOneWidget);
+    await tester.tap(find.text('Hỗ trợ'));
+    await tester.pumpAndSettle();
+    expect(find.text('Không tham gia được? Liên hệ để được đổi lịch.'),
+        findsOneWidget);
   });
 
   testWidgets('online: the room button is there, still off', (tester) async {
@@ -360,7 +398,10 @@ void main() {
     expect(source.cancelled.last.reason, 'Bận họp');
     expect(find.text('Huỷ lịch hẹn?'), findsNothing);
     expect(find.text('Đã huỷ'), findsOneWidget);
-    expect(find.text('Đã huỷ lịch hẹn'), findsOneWidget);
+    // Said once, right after cancelling.
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    expect(find.text('Đã huỷ lịch hẹn'), findsNothing);
     expect(find.text('Thêm vào lịch'), findsNothing);
     await tester.tap(button('Đặt lịch mới'));
     await tester.pumpAndSettle();
@@ -441,18 +482,47 @@ void main() {
     expect(find.textContaining('Đổi sang '), findsOneWidget);
   });
 
+  testWidgets('booked elsewhere at the new time: stays, to pick another',
+      (tester) async {
+    await open(tester);
+    await tester.tap(button('Đổi lịch'));
+    await tester.pumpAndSettle();
+    source.failNext(409, 'booking_customer_overlap');
+    await tester.tap(find.textContaining('Đổi sang '));
+    await tester.pumpAndSettle();
+    expect(find.text('Bạn đã có lịch vào giờ này'), findsOneWidget);
+    await tester.tap(find.text('Chọn giờ khác'));
+    await tester.pumpAndSettle();
+    expect(find.byType(BookingReschedulePage), findsOneWidget);
+    expect(find.textContaining('Đổi sang '), findsOneWidget);
+  });
+
   testWidgets('waiting for payment: countdown, pay or cancel', (tester) async {
     await open(tester, online: true);
     expect(find.textContaining('Giữ chỗ còn '), findsOneWidget);
     expect(button('Huỷ lịch'), findsOneWidget);
     expect(find.text('Thêm vào lịch'), findsNothing);
+    final original = bookingPaymentGateway;
+    addTearDown(() => bookingPaymentGateway = original);
+    final gateway = _Gateway();
+    bookingPaymentGateway = () => gateway;
     await tester.tap(button('Thanh toán'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 500));
+    for (var i = 0; i < 6; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    // ID-03: VNPAY is over the appointment, with no screen in between.
+    expect(gateway.opened, 1);
+    expect(find.byType(BookingPaymentPage), findsNothing);
+    expect(tester.widget<BookingButton>(button('Thanh toán')).loading, isTrue);
+    expect(tester.widget<BookingButton>(button('Huỷ lịch')).onPressed, isNull);
+    gateway.closed.complete(BookingGatewayReturn.cancelled);
+    for (var i = 0; i < 6; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
     final page =
         tester.widget<BookingPaymentPage>(find.byType(BookingPaymentPage));
     expect(page.standalone, isTrue);
-    expect(page.appointment.id, booked.id);
+    expect(page.payment.appointment.id, booked.id);
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(minutes: 2));
   });

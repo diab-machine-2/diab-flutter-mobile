@@ -13,6 +13,7 @@ import 'package:medical/src/modal/notification/notification_type.dart';
 import 'package:medical/src/repo/login/login_client.dart';
 import 'package:medical/src/repo/notification/notification_client.dart';
 import 'package:medical/src/utils/navigator_name.dart';
+import 'package:medical/src/widget/booking_v2/appointments/booking_open_appointment.dart';
 import 'package:medical/src/widget/helper/show_message.dart';
 import 'package:medical/src/widget/question_answer/all_question_answer/model/question_model.dart';
 import 'package:medical/src/widget/voucher/presentation/voucher_modals/voucher_reward_modal.dart';
@@ -175,6 +176,12 @@ class NotificationManager {
               true);
         }
       }
+    }
+
+    final bookingId = model.data?.bookingAppointmentId;
+    if (bookingId != null) {
+      openBookingAppointment(navigatorKey.currentState, bookingId);
+      return;
     }
 
     if (model.calendarId == null) {

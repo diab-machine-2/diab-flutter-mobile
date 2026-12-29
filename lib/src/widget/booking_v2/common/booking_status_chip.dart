@@ -8,19 +8,25 @@ extension BookingAppointmentStatusStyle on BookingAppointmentStatus {
   /// In Vietnamese, the server's own `statusLabel` ([serverLabel]), as the BE
   /// doc asks. It has no English yet, so other languages (and a missing
   /// label) use the app's strings. Empty for an unknown status without one.
+  ///
+  /// [BookingAppointmentStatus.waitingDoctor] keeps the design's "Chờ xác nhận"
+  /// (DS1) even though the server says "Chờ xếp bác sĩ".
   String label({String? serverLabel, required String languageCode}) {
     final fromServer = serverLabel?.trim() ?? '';
-    if (languageCode == 'vi' && fromServer.isNotEmpty) return fromServer;
+    if (languageCode == 'vi' &&
+        fromServer.isNotEmpty &&
+        this != BookingAppointmentStatus.waitingDoctor) {
+      return fromServer;
+    }
     return _localLabel ?? fromServer;
   }
 
   String? get _localLabel => switch (this) {
         BookingAppointmentStatus.waitingPayment =>
           R.string.booking_status_waiting_payment.tr(),
-        BookingAppointmentStatus.waitingConfirm =>
-          R.string.booking_status_waiting_confirm.tr(),
+        BookingAppointmentStatus.waitingConfirm ||
         BookingAppointmentStatus.waitingDoctor =>
-          R.string.booking_status_waiting_doctor.tr(),
+          R.string.booking_status_waiting_confirm.tr(),
         BookingAppointmentStatus.confirmed => R.string.confirmed.tr(),
         BookingAppointmentStatus.inProgress =>
           R.string.booking_status_in_progress.tr(),

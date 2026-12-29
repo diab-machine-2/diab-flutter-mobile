@@ -15,6 +15,7 @@ import 'common/booking_skeleton.dart';
 import 'doctor/booking_doctor_page.dart';
 import 'flow/booking_flow_cubit.dart';
 import 'need/booking_need_page.dart';
+import 'payment/booking_payment_cubit.dart';
 import 'payment/booking_payment_page.dart';
 import 'reason/booking_reason_page.dart';
 import 'review/booking_done_dialog.dart';
@@ -40,6 +41,7 @@ class BookingV2FlowPage extends StatefulWidget {
     Key? key,
     required this.mode,
     this.specialtyId,
+    this.specialtyNames = const [],
     this.clinicId,
     this.entryCheck,
     this.repository,
@@ -52,6 +54,9 @@ class BookingV2FlowPage extends StatefulWidget {
   /// Set when opened from a specialty or clinic page: that step is skipped.
   final String? specialtyId;
   final String? clinicId;
+
+  /// The specialty by name, from an entry point without its id (a benefit).
+  final List<String> specialtyNames;
 
   /// See [BookingFlowCubit.entryAllowed].
   final Future<bool>? entryCheck;
@@ -66,12 +71,14 @@ class BookingV2FlowPage extends StatefulWidget {
 class _BookingV2FlowPageState extends State<BookingV2FlowPage> {
   final _navigatorKey = GlobalKey<NavigatorState>();
   late final BookingFlowCubit _cubit;
-  late final Future<void> _started;
+  late Future<void> _started;
 
   /// An entry point's specialty or clinic decides the first screen, so it has
   /// to be known first. Without one the flow opens at once.
   bool get _waitsForEntry =>
-      widget.specialtyId != null || widget.clinicId != null;
+      widget.specialtyId != null ||
+      widget.specialtyNames.isNotEmpty ||
+      widget.clinicId != null;
 
   @override
   void initState() {
@@ -83,9 +90,15 @@ class _BookingV2FlowPageState extends State<BookingV2FlowPage> {
     _started = _cubit.start(
       widget.mode,
       specialtyId: widget.specialtyId,
+      specialtyNames: widget.specialtyNames,
       clinicId: widget.clinicId,
     );
-    if (!_waitsForEntry) _followFirstScreen(_cubit.state.firstScreen);
+    if (!_waitsForEntry) {
+      _followFirstScreen(_cubit.state.firstScreen);
+    } else {
+      // HF1, which waits for the entry point's check, may be skipped.
+      _started = Future.wait([_started, _cubit.entryAllowed]);
+    }
   }
 
   /// HF1 is on screen before the server's flow is known. When that flow starts
@@ -107,15 +120,14 @@ class _BookingV2FlowPageState extends State<BookingV2FlowPage> {
     super.dispose();
   }
 
-  Route<void> _route(RouteSettings settings) => MaterialPageRoute(
-        settings: settings,
-        builder: (_) => BookingStepGuard(
-          child: bookingV2StepPage(
-            BookingStep.fromApi(settings.name) ?? BookingStep.need,
-            arguments: settings.arguments,
-          ),
-        ),
-      );
+  Route<void> _route(RouteSettings settings) {
+    final step = BookingStep.fromApi(settings.name) ?? BookingStep.need;
+    Widget page(BuildContext _) => BookingStepGuard(
+        child: bookingV2StepPage(step, arguments: settings.arguments));
+    return step == BookingStep.payment
+        ? bookingInstantRoute(page, settings: settings)
+        : MaterialPageRoute(settings: settings, builder: page);
+  }
 
   Widget _steps() => Navigator(
         key: _navigatorKey,
@@ -174,6 +186,17 @@ class BookingStepGuard extends StatelessWidget {
     );
   }
 }
+
+/// Shows its page at once: what is under VNPAY must not slide away when VNPAY
+/// closes.
+Route<void> bookingInstantRoute(WidgetBuilder builder,
+        {RouteSettings? settings}) =>
+    PageRouteBuilder<void>(
+      settings: settings,
+      transitionDuration: Duration.zero,
+      reverseTransitionDuration: Duration.zero,
+      pageBuilder: (context, _, __) => builder(context),
+    );
 
 /// Opens [step] inside the flow's navigator (only steps that are screens).
 /// [arguments] reach the page (HF3 takes the session picked on HF2c).
@@ -258,7 +281,7 @@ void popToBookingStep(BuildContext context, BookingStep step) {
 
 /// Back to HF3 after the time was lost: taken by someone else (5c) or its
 /// hold ran out unpaid. HF3 opens anew, so it lists what is free now.
-void reopenBookingTime(BuildContext context) {
+void reopenBookingTime(BuildContext context, {BookingSlotHint? hint}) {
   context.read<BookingFlowCubit>().releaseTime();
   final flowNavigator = Navigator.of(context);
   var found = false;
@@ -267,9 +290,9 @@ void reopenBookingTime(BuildContext context) {
     return found || route.isFirst;
   });
   if (found) {
-    flowNavigator.pushReplacementNamed(BookingStep.time.name);
+    flowNavigator.pushReplacementNamed(BookingStep.time.name, arguments: hint);
   } else {
-    flowNavigator.pushNamed(BookingStep.time.name);
+    flowNavigator.pushNamed(BookingStep.time.name, arguments: hint);
   }
 }
 
@@ -359,9 +382,9 @@ Widget bookingV2StepPage(BookingStep step, {Object? arguments}) {
     case BookingStep.review:
       return const BookingReviewPage();
     case BookingStep.payment:
-      // Only HF5 opens it, with what it booked.
-      return arguments is BookingAppointment
-          ? BookingPaymentPage(appointment: arguments)
+      // Only HF5 opens it, with the payment it started.
+      return arguments is BookingPaymentCubit
+          ? BookingPaymentPage(payment: arguments)
           : const BookingReviewPage();
   }
 }

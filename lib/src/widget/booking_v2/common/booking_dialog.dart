@@ -1,8 +1,21 @@
+import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:medical/res/R.dart';
 import 'package:medical/res/text_styles_extension.dart';
+import 'package:medical/src/repo/booking/booking_result.dart';
 
 import 'booking_button.dart';
+
+/// `booking_customer_overlap`: the user already has an appointment then.
+Future<void> showBookingOverlapDialog(
+        BuildContext context, BookingFailure failure) =>
+    showBookingConfirmDialog(
+      context,
+      title: R.string.booking_overlap_title.tr(),
+      message: failure.displayMessage,
+      confirmLabel: R.string.booking_choose_other_time.tr(),
+      barrierDismissible: false,
+    );
 
 /// The flow's warning dialog, with a cancel/confirm pair (screens 10, 9b) or,
 /// without [cancelLabel], a single button (5c).

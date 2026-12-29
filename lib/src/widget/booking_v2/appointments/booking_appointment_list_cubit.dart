@@ -107,7 +107,14 @@ class BookingAppointmentListCubit extends Cubit<BookingAppointmentListState> {
     final belongs = a.status == BookingAppointmentStatus.unknown
         // A status this version doesn't know: stays where the server put it.
         ? index >= 0
-        : a.status.isUpcoming == (tab == BookingAppointmentTab.upcoming);
+        // One whose time is over stays where the server listed it: reading a
+        // past visit still marked confirmed must not move it to "Sắp tới".
+        : switch (tab) {
+            BookingAppointmentTab.upcoming =>
+              a.status.isUpcoming && (index >= 0 || !_repository.isOver(a)),
+            BookingAppointmentTab.past => !a.status.isUpcoming ||
+                (index >= 0 && _repository.isOver(a)),
+          };
     if (!belongs) {
       if (index < 0) return;
       items.removeAt(index);

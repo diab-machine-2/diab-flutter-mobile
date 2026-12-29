@@ -2,7 +2,6 @@ import 'package:bot_toast/bot_toast.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:flutter_html/flutter_html.dart';
 import 'package:flutter_observer/Observable.dart';
 import 'package:flutter_observer/Observer.dart';
 import 'package:loadmore/loadmore.dart';
@@ -13,16 +12,17 @@ import 'package:medical/src/modal/error/error_model.dart';
 import 'package:medical/src/modal/notification/notification_type.dart';
 import 'package:medical/src/repo/notification/notification_client.dart';
 import 'package:medical/src/utils/navigator_name.dart';
+import 'package:medical/src/widget/booking_v2/appointments/booking_open_appointment.dart';
 import 'package:medical/src/widget/notification/notification_mark_read.dart';
 import 'package:medical/src/widget/components/load_more.dart';
 import 'package:medical/src/widget/helper/show_message.dart';
 import 'package:medical/src/widget/helper/tracking_manager.dart';
 import 'package:medical/src/widget/question_answer/all_question_answer/model/question_model.dart';
-import 'package:medical/src/widgets/network_image_widget.dart';
 import 'package:medical/src/widgets/shimmer_box.dart';
 
 import '../../modal/notification/notification_list_model.dart';
 import 'notification_sent_label.dart';
+import 'package:medical/src/widget/notification/notification_row_parts.dart';
 import 'package:medical/src/widgets/api_error_placeholder.dart';
 
 class NotificationController extends StatefulWidget {
@@ -293,11 +293,7 @@ class NotificationControllerState extends State<NotificationController>
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            ClipRRect(
-              borderRadius: BorderRadius.circular(20),
-              child: NetWorkImageWidget(
-                  imageUrl: model.imageUrl!, width: 40, height: 40),
-            ),
+            NotificationRowIcon(model),
             const SizedBox(width: 8),
             Expanded(
               child: Column(
@@ -330,7 +326,7 @@ class NotificationControllerState extends State<NotificationController>
                       ],
                     ),
                   ),
-                  Html(data: model.topic ?? ''),
+                  NotificationRowText(model),
                   if (notificationSentLabel(model.sentDateTime) case final sent?)
                     Padding(
                       padding: const EdgeInsets.only(left: 8),
@@ -354,6 +350,11 @@ class NotificationControllerState extends State<NotificationController>
   void _onTapNotify(NotificationListModel model) {
     if ((widget.isRemovealbe != true) && !model.isRead!) {
       markNotificationRead(model);
+    }
+    final bookingId = model.bookingAppointmentId;
+    if (bookingId != null) {
+      openBookingAppointment(Navigator.of(context), bookingId);
+      return;
     }
 
     if (model.calendarId == null) {

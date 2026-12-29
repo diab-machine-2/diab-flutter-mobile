@@ -47,15 +47,26 @@ class BookingPaymentCubit extends Cubit<BookingPaymentUiState> {
   Duration? get holdLeft =>
       _repository.clock.remainingUntil(appointment.holdExpiresAt);
 
+  /// The first try: opens the gateway over the current screen and completes
+  /// once the user is back and there is something to show on the payment
+  /// screen, or once this cubit is closed.
+  Future<void> start() async {
+    final answered = stream.firstWhere((s) => s is! BookingPaymentOpening,
+        orElse: () => state);
+    unawaited(pay());
+    await answered;
+  }
+
   /// Opens the gateway. Also "Thử lại": then the server is asked first, in
   /// case the last try went through after all (paid by QR, then closed).
   Future<void> pay() async {
     if (_busy) return;
     _busy = true;
     _pendingTimer?.cancel();
-    final retrying = state is! BookingPaymentOpening;
+    final shown = state;
+    final retrying = shown is! BookingPaymentOpening;
     try {
-      emit(const BookingPaymentOpening());
+      if (retrying) emit(BookingPaymentOpening(shown));
       if (retrying && await _settledAsPaid()) return;
       await _openAndConfirm();
     } finally {

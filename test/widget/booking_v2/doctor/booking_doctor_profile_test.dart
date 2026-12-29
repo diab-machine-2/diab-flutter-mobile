@@ -6,6 +6,7 @@ import 'package:medical/src/repo/booking/booking_disk_cache.dart';
 import 'package:medical/src/repo/booking/booking_mock_source.dart';
 import 'package:medical/src/repo/booking/booking_repository.dart';
 import 'package:medical/src/widget/booking_v2/common/booking_button.dart';
+import 'package:medical/src/widget/booking_v2/common/booking_stars.dart';
 import 'package:medical/src/widget/booking_v2/doctor/booking_doctor_page.dart';
 import 'package:medical/src/widget/booking_v2/flow/booking_flow_cubit.dart';
 
@@ -14,6 +15,7 @@ import '../../../helpers/localized_app.dart';
 Map<String, dynamic> _doctor({
   String? bio,
   bool details = false,
+  List<Map<String, dynamic>>? reviews,
   String? next = '2027-01-07T13:30:00+07:00',
 }) =>
     {
@@ -28,6 +30,7 @@ Map<String, dynamic> _doctor({
         {'id': 'sp-2', 'name': 'Đái tháo đường'},
       ],
       'nextAvailableAt': next,
+      'reviews': reviews,
       if (details) ...{
         'bio': bio ?? 'Bác sĩ nội tiết.',
         'languages': ['Tiếng Việt', 'English'],
@@ -138,6 +141,33 @@ void main() {
     expect(find.text('Tiếng Việt · English'), findsOneWidget);
     expect(find.text('500.000đ'), findsOneWidget);
     expect(find.text('30 phút'), findsOneWidget);
+    expect(find.text('Đánh giá'), findsNothing);
+  });
+
+  testWidgets('reviews show once the server returns some', (tester) async {
+    await openProfile(
+      tester,
+      _Source(
+        detail: _doctor(details: true, reviews: [
+          {'score': 4, 'label': 'Tốt', 'comment': 'Tư vấn chi tiết.'},
+          {'score': 5, 'label': null, 'comment': null},
+          {'score': null, 'label': null, 'comment': ' '},
+        ]),
+      ),
+    );
+    await tester.ensureVisible(find.byType(BookingStars).last);
+    expect(find.text('Đánh giá'), findsOneWidget);
+    expect(find.text('Tốt'), findsOneWidget);
+    expect(find.text('Tư vấn chi tiết.'), findsOneWidget);
+    expect(find.byType(BookingStars), findsNWidgets(2),
+        reason: 'an empty review is left out');
+    expect(find.byIcon(Icons.star_rounded), findsNWidgets(9));
+  });
+
+  testWidgets('an empty review list hides the part', (tester) async {
+    await openProfile(
+        tester, _Source(detail: _doctor(details: true, reviews: [])));
+    expect(find.text('Đào tạo'), findsOneWidget);
     expect(find.text('Đánh giá'), findsNothing);
   });
 

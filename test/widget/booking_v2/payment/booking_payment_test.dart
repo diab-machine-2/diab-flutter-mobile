@@ -256,6 +256,8 @@ void main() {
 
     Future<void> pumpPage(WidgetTester tester) async {
       pushed = [];
+      final payment = make();
+      await tester.runAsync(payment.start);
       flow = BookingFlowCubit(
         repository,
         initial: const BookingFlowState(
@@ -279,10 +281,7 @@ void main() {
                     step('review'),
                     MaterialPageRoute<void>(
                       settings: const RouteSettings(name: 'payment'),
-                      builder: (_) => BookingPaymentPage(
-                        appointment: appointment,
-                        create: (_) => make(),
-                      ),
+                      builder: (_) => BookingPaymentPage(payment: payment),
                     ),
                   ],
                   onGenerateRoute: (settings) {
@@ -355,6 +354,39 @@ void main() {
       expect(pushed, ['time']);
       expect(flow.state.booked, isFalse);
       expect(flow.state.note, 'Đau gối');
+    });
+
+    testWidgets('too many links: "Thử lại" is locked as long as asked',
+        (tester) async {
+      await tester.runAsync(book);
+      source.failNext(429, 'booking_too_many_holds',
+          data: {'retryAfterSeconds': 5});
+      await pumpPage(tester);
+      expect(find.text('Chưa mở được trang thanh toán'), findsOneWidget);
+      expect(find.textContaining('Thử lại sau '), findsOneWidget);
+      await tester.tap(find.textContaining('Thử lại sau '));
+      await tester.pump();
+      expect(gateway.opened, isEmpty);
+
+      for (var i = 0; i < 5; i++) {
+        await tester.pump(const Duration(seconds: 1));
+      }
+      expect(find.textContaining('Thử lại sau '), findsNothing);
+      await tester.tap(find.text('Thử lại'));
+      for (var i = 0; i < 20; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      expect(gateway.opened, hasLength(1));
+      expect(find.text('Đặt lịch\nthành công'), findsOneWidget);
+    });
+
+    testWidgets('too many links, no time given: can retry at once',
+        (tester) async {
+      await tester.runAsync(book);
+      source.failNext(429, 'booking_too_many_holds');
+      await pumpPage(tester);
+      expect(find.textContaining('Bạn thao tác hơi nhanh'), findsOneWidget);
+      expect(find.text('Thử lại'), findsOneWidget);
     });
 
     testWidgets('no answer yet is not a failure', (tester) async {

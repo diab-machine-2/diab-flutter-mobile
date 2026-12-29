@@ -231,6 +231,22 @@ class BookingEducation {
       _$BookingEducationFromJson(json);
 }
 
+/// One patient review on BS2b.
+@JsonSerializable(createToJson: false)
+class BookingReview {
+  BookingReview({this.score, this.label, this.comment});
+
+  /// Out of 5.
+  final double? score;
+
+  /// "Xuất sắc".
+  final String? label;
+  final String? comment;
+
+  factory BookingReview.fromJson(Map<String, dynamic> json) =>
+      _$BookingReviewFromJson(json);
+}
+
 /// A half-day with free slots, for the expandable row on HF2c.
 @JsonSerializable(createToJson: false)
 class BookingDoctorSession {
@@ -298,8 +314,8 @@ class BookingDoctor {
   final int ratingCount;
   final String? ratingLabel;
 
-  /// Shape not fixed by BE yet (no data); kept raw until it is.
-  final List<dynamic> reviews;
+  /// The latest few; empty until patients can review: hide the part.
+  final List<BookingReview> reviews;
 
   String get nameForDisplay => displayName ?? fullName ?? '';
 

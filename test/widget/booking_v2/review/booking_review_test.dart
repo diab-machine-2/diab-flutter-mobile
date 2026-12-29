@@ -11,8 +11,11 @@ import 'package:medical/src/repo/booking/booking_repository.dart';
 import 'package:medical/src/widget/booking_v2/appointments/booking_appointment_detail_page.dart';
 import 'package:medical/src/widget/booking_v2/common/booking_button.dart';
 import 'package:medical/src/widget/booking_v2/flow/booking_flow_cubit.dart';
+import 'package:medical/src/widget/booking_v2/payment/booking_payment_cubit.dart';
+import 'package:medical/src/widget/booking_v2/payment/booking_payment_gateway.dart';
 import 'package:medical/src/widget/booking_v2/review/booking_patient.dart';
 import 'package:medical/src/widget/booking_v2/review/booking_review_page.dart';
+import 'package:medical/src/widget/booking_v2/time/booking_slot_view.dart';
 
 import '../../../helpers/localized_app.dart';
 
@@ -31,14 +34,35 @@ class _Source extends BookingMockSource {
   }
 }
 
+class _Gateway implements BookingPaymentGateway {
+  final List<String> opened = [];
+  Completer<void>? closed;
+
+  @override
+  Future<BookingGatewayReturn> open(String paymentUrl) async {
+    opened.add(paymentUrl);
+    await closed?.future;
+    return BookingGatewayReturn.cancelled;
+  }
+}
+
 void main() {
   setUpAll(initTestLocalization);
+
+  late _Gateway gateway;
+  setUp(() {
+    final original = bookingPaymentGateway;
+    addTearDown(() => bookingPaymentGateway = original);
+    gateway = _Gateway();
+    bookingPaymentGateway = () => gateway;
+  });
 
   const known = (name: 'Minh Cam', phone: '+84898502678');
 
   late _Source source;
   late BookingFlowCubit flow;
   late List<String> pushed;
+  late List<Object?> pushedWith;
   late int phoneAsked;
 
   Future<void> pumpPage(
@@ -52,6 +76,7 @@ void main() {
     TransitionBuilder? builder,
   }) async {
     pushed = [];
+    pushedWith = [];
     phoneAsked = 0;
     source = _Source();
     final repository =
@@ -127,6 +152,7 @@ void main() {
                 ],
                 onGenerateRoute: (settings) {
                   pushed.add(settings.name!);
+                  pushedWith.add(settings.arguments);
                   return step(settings.name!);
                 },
               ),
@@ -201,7 +227,40 @@ void main() {
     expect(find.text('Thanh toán'), findsOneWidget);
     await submit(tester);
     expect(pushed, ['payment']);
+    expect(pushedWith.single, isA<BookingPaymentCubit>());
     expect(find.text('Đặt lịch\nthành công'), findsNothing);
+    await (pushedWith.single! as BookingPaymentCubit).close();
+  });
+
+  testWidgets('VNPAY opens over the review, with no screen before it',
+      (tester) async {
+    await pumpPage(tester, mode: BookingMode.online);
+    gateway.closed = Completer();
+    await tester.tap(find.byType(BookingButton));
+    for (var i = 0; i < 6; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    expect(gateway.opened, hasLength(1));
+    expect(find.byType(BookingReviewPage), findsOneWidget);
+    expect(pushed, isEmpty);
+    expect(tester.widget<BookingButton>(find.byType(BookingButton)).loading,
+        isTrue);
+
+    // Booked already: leaving asks first.
+    await tester.tap(find.byIcon(Icons.arrow_back));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('Thoát thanh toán?'), findsOneWidget);
+    await tester.tap(find.text('Ở lại'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    gateway.closed!.complete();
+    for (var i = 0; i < 6; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    expect(pushed, ['payment']);
+    await (pushedWith.single! as BookingPaymentCubit).close();
   });
 
   testWidgets('5d: one request for a double tap, and no way out meanwhile',
@@ -232,6 +291,24 @@ void main() {
     await tester.tap(find.text('Chọn giờ khác'));
     await tester.pumpAndSettle();
     expect(pushed, ['time']);
+    expect(flow.state.slot, isNull);
+    expect(flow.state.note, 'Khám tiểu đường');
+  });
+
+  testWidgets('booked elsewhere at that time: on to another time, same day',
+      (tester) async {
+    await pumpPage(tester);
+    source.failNext(409, 'booking_customer_overlap');
+    await submit(tester);
+    expect(find.text('Bạn đã có lịch vào giờ này'), findsOneWidget);
+    // The server's own words: they name the other appointment.
+    expect(find.text('Lỗi giả lập: booking_customer_overlap'), findsOneWidget);
+    expect(find.text('Thử lại'), findsNothing);
+    await tester.tap(find.text('Chọn giờ khác'));
+    await tester.pumpAndSettle();
+    expect(pushed, ['time']);
+    expect(pushedWith.single, isA<BookingSlotHint>());
+    expect((pushedWith.single as BookingSlotHint).date, '2027-01-07');
     expect(flow.state.slot, isNull);
     expect(flow.state.note, 'Khám tiểu đường');
   });

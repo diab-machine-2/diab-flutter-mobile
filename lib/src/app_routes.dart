@@ -610,8 +610,8 @@ class AppRoutes {
       case NavigatorName.booking_v2:
         {
           // Each entry point opens one happy flow: `{'mode': BookingMode}`,
-          // plus `specialtyId` / `clinicId` from a specialty or clinic page
-          // (those steps are then skipped), and `entryCheck` (Future<bool>)
+          // plus `specialtyId` (or `specialtyNames`) / `clinicId` from a
+          // specialty or clinic page (those steps are then skipped), and `entryCheck` (Future<bool>)
           // when the entry point is still checking the user may book.
           final args = settings.arguments as Map<String, dynamic>?;
           final mode = args?['mode'] as BookingMode?;
@@ -619,6 +619,8 @@ class AppRoutes {
           page = BookingV2FlowPage(
             mode: mode,
             specialtyId: args?['specialtyId'] as String?,
+            specialtyNames:
+                args?['specialtyNames'] as List<String>? ?? const [],
             clinicId: args?['clinicId'] as String?,
             entryCheck: args?['entryCheck'] as Future<bool>?,
           );

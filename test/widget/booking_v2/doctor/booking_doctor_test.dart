@@ -200,6 +200,8 @@ void main() {
     await pumpPage(tester, source: _DoctorSource(list: const []));
     expect(find.text('Chưa có bác sĩ phù hợp'), findsOneWidget);
     expect(find.text('Để DiaB chọn'), findsOneWidget);
+    expect(find.textContaining('chọn “Để DiaB chọn”'), findsOneWidget);
+    expect(find.text('Vui lòng quay lại sau'), findsNothing);
   });
 
   testWidgets('320x568, text 1.5: the open card does not overflow',

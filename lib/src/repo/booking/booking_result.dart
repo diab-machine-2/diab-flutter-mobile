@@ -79,6 +79,9 @@ class BookingFailure implements Exception {
   final Map<String, dynamic>? data;
 
   static const slotTaken = 'booking_slot_taken';
+
+  /// The user already has another appointment at that time.
+  static const customerOverlap = 'booking_customer_overlap';
   static const priceChanged = 'booking_price_changed';
   static const conflict = 'booking_conflict';
   static const actionLocked = 'booking_action_locked';
@@ -116,6 +119,13 @@ class BookingFailure implements Exception {
 
   /// `error.data.newPrice` of [priceChanged].
   int? get newPrice => (data?['newPrice'] as num?)?.toInt();
+
+  /// `error.data.retryAfterSeconds` of [tooManyHolds] when a payment link was
+  /// asked for too often; null when there is nothing to wait for.
+  int? get retryAfterSeconds {
+    final seconds = (data?['retryAfterSeconds'] as num?)?.ceil() ?? 0;
+    return seconds > 0 ? seconds : null;
+  }
 
   /// Includes a connection dropped before the answer arrived, which dio
   /// reports as `unknown` with an [HttpException].
@@ -193,6 +203,9 @@ class BookingFailure implements Exception {
   /// price changed dialog) should branch on [code] instead.
   String get displayMessage {
     switch (code) {
+      case customerOverlap:
+        // The server names the other appointment (code and time).
+        return _vietnameseMessage ?? R.string.booking_err_customer_overlap.tr();
       case slotTaken:
         return R.string.booking_err_slot_taken.tr();
       case priceChanged:
@@ -217,17 +230,21 @@ class BookingFailure implements Exception {
       case BookingFailureKind.timeout:
         return R.string.error_no_network_connection.tr();
       case BookingFailureKind.business:
-        final vi = serverMessage;
-        final isVi = appPreference.appLanguage != Const.EN;
-        return isVi && vi != null && vi.isNotEmpty
-            ? vi
-            : R.string.error_system_problem.tr();
+        return _vietnameseMessage ?? R.string.error_system_problem.tr();
       case BookingFailureKind.unauthorized:
       case BookingFailureKind.server:
       case BookingFailureKind.cancelled:
       case BookingFailureKind.unexpected:
         return R.string.error_system_problem.tr();
     }
+  }
+
+  /// [serverMessage], unless the app is in English.
+  String? get _vietnameseMessage {
+    final message = serverMessage ?? '';
+    return message.isEmpty || appPreference.appLanguage == Const.EN
+        ? null
+        : message;
   }
 
   @override

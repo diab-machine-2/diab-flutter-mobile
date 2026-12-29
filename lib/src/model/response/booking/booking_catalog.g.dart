@@ -107,6 +107,13 @@ BookingEducation _$BookingEducationFromJson(Map<String, dynamic> json) =>
       school: json['school'] as String?,
     );
 
+BookingReview _$BookingReviewFromJson(Map<String, dynamic> json) =>
+    BookingReview(
+      score: (json['score'] as num?)?.toDouble(),
+      label: json['label'] as String?,
+      comment: json['comment'] as String?,
+    );
+
 BookingDoctorSession _$BookingDoctorSessionFromJson(
         Map<String, dynamic> json) =>
     BookingDoctorSession(
@@ -153,7 +160,10 @@ BookingDoctor _$BookingDoctorFromJson(Map<String, dynamic> json) =>
       ratingAverage: (json['ratingAverage'] as num?)?.toDouble(),
       ratingCount: (json['ratingCount'] as num?)?.toInt() ?? 0,
       ratingLabel: json['ratingLabel'] as String?,
-      reviews: json['reviews'] as List<dynamic>? ?? const [],
+      reviews: (json['reviews'] as List<dynamic>?)
+              ?.map((e) => BookingReview.fromJson(e as Map<String, dynamic>))
+              .toList() ??
+          const [],
     );
 
 BookingSlot _$BookingSlotFromJson(Map<String, dynamic> json) => BookingSlot(
