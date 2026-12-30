@@ -94,6 +94,7 @@ class _BookingTimeViewState extends State<_BookingTimeView> {
     final next = flow.stepAfter(BookingStep.time);
     if (next == null || _leaving) return;
     _leaving = true;
+    context.read<BookingFlowCubit>().loadBenefit();
     pushBookingStep(context, next);
     await Future<void>.delayed(const Duration(milliseconds: 400));
     _leaving = false;

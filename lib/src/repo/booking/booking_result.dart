@@ -84,6 +84,10 @@ class BookingFailure implements Exception {
   static const customerOverlap = 'booking_customer_overlap';
   static const priceChanged = 'booking_price_changed';
   static const conflict = 'booking_conflict';
+
+  /// Booked with `useBenefit`, but the bundle no longer covers it: nothing
+  /// was booked, [newPrice] is what it costs without.
+  static const benefitUnavailable = 'booking_benefit_unavailable';
   static const actionLocked = 'booking_action_locked';
   static const otherPhone = 'booking_other_phone';
   static const notFound = 'booking_not_found';
@@ -117,7 +121,7 @@ class BookingFailure implements Exception {
         BookingFailureKind.unauthorized || BookingFailureKind.business => false,
       };
 
-  /// `error.data.newPrice` of [priceChanged].
+  /// `error.data.newPrice` of [priceChanged] and [benefitUnavailable].
   int? get newPrice => (data?['newPrice'] as num?)?.toInt();
 
   /// `error.data.retryAfterSeconds` of [tooManyHolds] when a payment link was

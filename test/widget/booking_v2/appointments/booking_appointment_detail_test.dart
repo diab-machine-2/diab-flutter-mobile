@@ -147,6 +147,15 @@ void main() {
     expect(find.text('Vào phòng khám'), findsNothing);
   });
 
+  testWidgets('ID-58: a visit the bundle paid for', (tester) async {
+    await open(tester, patch: {
+      'price': 0,
+      'benefit': {'id': 'b1', 'name': 'Khám cơ xương khớp'},
+    });
+    expect(find.text('Miễn phí · 30 phút'), findsOneWidget);
+    expect(find.text('Quyền lợi: Khám cơ xương khớp'), findsOneWidget);
+  });
+
   testWidgets('ID-52: opening a cancelled visit shows no "Đã huỷ lịch hẹn"',
       (tester) async {
     await open(tester, patch: {

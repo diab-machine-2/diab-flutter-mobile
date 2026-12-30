@@ -168,6 +168,7 @@ class MyBenefitItem {
     int? reportType,
     int? specialtyId,
     String? specialtyName,
+    String? bookingSpecialtyId,
     int? clinicId,
     int? isUnlimited,
     int? quantity,
@@ -187,6 +188,7 @@ class MyBenefitItem {
     _reportType = reportType;
     _specialtyId = specialtyId;
     _specialtyName = specialtyName;
+    _bookingSpecialtyId = bookingSpecialtyId;
     _clinicId = clinicId;
     _isUnlimited = isUnlimited;
     _quantity = quantity;
@@ -208,6 +210,7 @@ class MyBenefitItem {
     _reportType = json['reportType'];
     _specialtyId = json['specialtyId'];
     _specialtyName = json['specialtyName'];
+    _bookingSpecialtyId = json['bookingSpecialtyId'];
     _clinicId = json['clinicId'];
     _isUnlimited = json['isUnlimited'];
     _quantity = json['quantity'];
@@ -230,6 +233,7 @@ class MyBenefitItem {
   int? _reportType;
   int? _specialtyId;
   String? _specialtyName;
+  String? _bookingSpecialtyId;
   int? _clinicId;
   int? _isUnlimited;
   int? _quantity;
@@ -249,6 +253,10 @@ class MyBenefitItem {
   int? get reportType => _reportType;
   int? get specialtyId => _specialtyId;
   String? get specialtyName => _specialtyName;
+
+  /// The need this item is for in the new booking system; null when it has
+  /// none and the user picks. [specialtyId] is a Docosan id.
+  String? get bookingSpecialtyId => _bookingSpecialtyId;
   int? get clinicId => _clinicId;
   int? get isUnlimited => _isUnlimited;
   int? get quantity => _quantity;

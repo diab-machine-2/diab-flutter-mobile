@@ -43,6 +43,13 @@ abstract interface class BookingDataSource {
 
   Future<dynamic> flow({String? mode, String? specialtyId, String? clinicId});
 
+  Future<dynamic> benefit({
+    required String clinicId,
+    required String mode,
+    String? specialtyId,
+    String? doctorId,
+  });
+
   Future<dynamic> createAppointment(
       String idempotencyKey, CreateBookingAppointmentRequest body);
 
@@ -126,6 +133,20 @@ class BookingApiSource implements BookingDataSource {
   Future<dynamic> flow({String? mode, String? specialtyId, String? clinicId}) =>
       _client.bookingFlow(
           mode: mode, specialtyId: specialtyId, clinicId: clinicId);
+
+  @override
+  Future<dynamic> benefit({
+    required String clinicId,
+    required String mode,
+    String? specialtyId,
+    String? doctorId,
+  }) =>
+      _client.bookingBenefit(
+        clinicId: clinicId,
+        mode: mode,
+        specialtyId: specialtyId,
+        doctorId: doctorId,
+      );
 
   @override
   Future<dynamic> createAppointment(

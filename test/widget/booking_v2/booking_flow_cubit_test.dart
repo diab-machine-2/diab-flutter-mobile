@@ -188,21 +188,6 @@ void main() {
       expect(cubit.state.firstScreen, BookingStep.clinic);
     });
 
-    test('ID-45: from a benefit, the need is found by its name', () async {
-      await cubit.start(BookingMode.online,
-          specialtyNames: ['Không có', 'Khám  ĐÁI tháo đường']);
-      expect(cubit.state.specialty?.id, 'sp-diabetes');
-      expect(cubit.state.firstScreen, BookingStep.clinic);
-    });
-
-    test('ID-45: a name that is only alike leaves the pick to the user',
-        () async {
-      await cubit.start(BookingMode.online,
-          specialtyNames: ['Đái tháo đường khác', '']);
-      expect(cubit.state.specialty, isNull);
-      expect(cubit.state.firstScreen, BookingStep.need);
-    });
-
     test('from an online clinic page: need, then straight past the clinic',
         () async {
       await cubit.start(BookingMode.online, clinicId: 'cl-weight');

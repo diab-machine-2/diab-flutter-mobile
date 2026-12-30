@@ -55,7 +55,6 @@ void main() {
   Future<void> openFlow(
     WidgetTester tester, {
     _HeldFlowSource? from,
-    Future<bool>? entryCheck,
   }) async {
     source = from ?? _HeldFlowSource();
     await pumpLocalized(
@@ -65,7 +64,6 @@ void main() {
           onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
             builder: (_) => BookingV2FlowPage(
               mode: BookingMode.offline,
-              entryCheck: entryCheck,
               repository: BookingRepository(
                   source: source, disk: MemoryBookingDiskCache()),
             ),
@@ -177,35 +175,6 @@ void main() {
       await run(tester);
     });
 
-    testWidgets('waits for the entry point\'s check', (tester) async {
-      final check = Completer<bool>();
-      await openFlow(tester, entryCheck: check.future);
-      source.release();
-      await run(tester);
-      await tester.tap(find.text(need));
-      source.release();
-      await run(tester);
-      source.release();
-      await run(tester);
-      expect(spinner, findsOneWidget);
-      expect(find.byType(BookingClinicPage), findsNothing);
-
-      check.complete(true);
-      await run(tester);
-      expect(find.byType(BookingClinicPage), findsOneWidget);
-    });
-
-    testWidgets('a refused check opens nothing', (tester) async {
-      await openFlow(tester, entryCheck: Future.value(false));
-      await run(tester);
-      source.release();
-      await tester.tap(find.text(need));
-      await tester.pump();
-      source.release();
-      await run(tester);
-      expect(find.byType(BookingClinicPage), findsNothing);
-      expect(spinner, findsNothing);
-    });
   });
 
   group('3d "Khám tại phòng khám"', () {

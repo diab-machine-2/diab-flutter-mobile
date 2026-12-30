@@ -1,5 +1,6 @@
 import 'package:json_annotation/json_annotation.dart';
 
+import 'booking_benefit.dart';
 import 'booking_catalog.dart';
 
 part 'booking_appointment.g.dart';
@@ -182,6 +183,7 @@ class BookingAppointment {
     this.attachments = const [],
     this.price = 0,
     this.paidAmount = 0,
+    this.benefit,
     this.holdExpiresAt,
     this.canCancel = false,
     this.canReschedule = false,
@@ -217,8 +219,14 @@ class BookingAppointment {
   final BookingPatient? patient;
   final String? note;
   final List<BookingAttachment> attachments;
+
+  /// What the user pays: 0 when [benefit] was used.
   final int price;
   final int paidAmount;
+
+  /// The bundle benefit this visit used. Kept after a cancel or a no-show,
+  /// though the use was given back.
+  final BookingBenefit? benefit;
 
   /// Set while [BookingAppointmentStatus.waitingPayment].
   final String? holdExpiresAt;

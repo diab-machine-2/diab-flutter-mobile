@@ -4666,6 +4666,44 @@ class _AppApi implements AppApi {
   }
 
   @override
+  Future<dynamic> bookingBenefit({
+    required String clinicId,
+    required String mode,
+    String? specialtyId,
+    String? doctorId,
+  }) async {
+    final _extra = <String, dynamic>{};
+    final queryParameters = <String, dynamic>{
+      r'clinicId': clinicId,
+      r'mode': mode,
+      r'specialtyId': specialtyId,
+      r'doctorId': doctorId,
+    };
+    queryParameters.removeWhere((k, v) => v == null);
+    final _headers = <String, dynamic>{};
+    const Map<String, dynamic>? _data = null;
+    final _options = _setStreamType<dynamic>(Options(
+      method: 'GET',
+      headers: _headers,
+      extra: _extra,
+    )
+        .compose(
+          _dio.options,
+          'App/BookingApp/benefit',
+          queryParameters: queryParameters,
+          data: _data,
+        )
+        .copyWith(
+            baseUrl: _combineBaseUrls(
+          _dio.options.baseUrl,
+          baseUrl,
+        )));
+    final _result = await _dio.fetch(_options);
+    final _value = _result.data;
+    return _value;
+  }
+
+  @override
   Future<dynamic> bookingCreateAppointment(
     String idempotencyKey,
     CreateBookingAppointmentRequest body,

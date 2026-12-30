@@ -800,6 +800,14 @@ abstract class AppApi {
     @Query("clinicId") String? clinicId,
   });
 
+  @GET("App/BookingApp/benefit")
+  Future<dynamic> bookingBenefit({
+    @Query("clinicId") required String clinicId,
+    @Query("mode") required String mode,
+    @Query("specialtyId") String? specialtyId,
+    @Query("doctorId") String? doctorId,
+  });
+
   @POST("App/BookingApp/appointments")
   Future<dynamic> bookingCreateAppointment(
     @Header("Idempotency-Key") String idempotencyKey,

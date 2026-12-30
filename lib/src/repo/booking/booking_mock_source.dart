@@ -458,6 +458,46 @@ class BookingMockSource implements BookingDataSource {
         };
       });
 
+  /// Two uses of a diabetes benefit; other needs pay as usual.
+  int benefitLeft = 2;
+
+  @override
+  Future<dynamic> benefit({
+    required String clinicId,
+    required String mode,
+    String? specialtyId,
+    String? doctorId,
+  }) =>
+      _ok(() {
+        final price = doctorId == null
+            ? _clinic(clinicId)['basePrice']
+            : _doctor(doctorId)[
+                mode == 'online' ? 'onlinePrice' : 'offlinePrice'];
+        final included = specialtyId == _specialtyDiabetes;
+        final covered = included && benefitLeft > 0;
+        return {
+          'covered': covered,
+          'reason': covered
+              ? null
+              : included
+                  ? 'exhausted'
+                  : 'not_included',
+          'message': null,
+          'benefit': covered
+              ? {
+                  'id': 'benefit-1',
+                  'name': 'Khám Đái tháo đường',
+                  'isUnlimited': false,
+                  'remaining': benefitLeft,
+                  'remainingAfter': benefitLeft - 1,
+                  'expiresAt': '2027-01-31T23:59:59+07:00',
+                }
+              : null,
+          'originalPrice': price,
+          'payableAmount': covered ? 0 : price,
+        };
+      });
+
   // --------------------------------------------------------- appointments
 
   @override
@@ -518,6 +558,9 @@ class BookingMockSource implements BookingDataSource {
           'note': body.note,
           'attachments': [],
           'price': body.expectedPrice ?? clinic['basePrice'],
+          'benefit': body.useBenefit == true
+              ? {'id': 'benefit-1', 'name': 'Khám Đái tháo đường'}
+              : null,
           'paidAmount': 0,
           'holdExpiresAt':
               status == 'WAITING_PAYMENT' ? _iso(now.add(holdDuration)) : null,
@@ -528,6 +571,7 @@ class BookingMockSource implements BookingDataSource {
           'video': null,
           'cancelReason': null,
         };
+        if (body.useBenefit == true) benefitLeft--;
         _appointments[id] = appointment;
         _byIdempotencyKey[idempotencyKey] = id;
         return _withServerTime(appointment);
@@ -575,6 +619,7 @@ class BookingMockSource implements BookingDataSource {
         final a = _find(id);
         if (a['canCancel'] != true) throw _error(400, 'booking_action_locked');
         final paid = (a['paidAmount'] as int? ?? 0) > 0;
+        if (a['benefit'] != null) benefitLeft++;
         final status = paid ? 'REFUND_PENDING' : 'CANCELLED';
         a
           ..['status'] = status

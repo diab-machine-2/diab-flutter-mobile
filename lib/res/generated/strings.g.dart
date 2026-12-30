@@ -2140,4 +2140,21 @@ class Strings {
   String get last_reading => 'last_reading';
   String get last_entry => 'last_entry';
   String get unnamed_glucose_meter => 'unnamed_glucose_meter';
+  String get booking_free => 'booking_free';
+  String get booking_benefit_checking => 'booking_benefit_checking';
+  String get booking_benefit_use => 'booking_benefit_use';
+  String get booking_benefit_use_unlimited => 'booking_benefit_use_unlimited';
+  String get booking_benefit_left_after => 'booking_benefit_left_after';
+  String get booking_benefit_unlimited => 'booking_benefit_unlimited';
+  String get booking_benefit_available => 'booking_benefit_available';
+  String get booking_benefit_left => 'booking_benefit_left';
+  String get booking_benefit_decline => 'booking_benefit_decline';
+  String get booking_benefit_accept => 'booking_benefit_accept';
+  String get booking_benefit_exhausted => 'booking_benefit_exhausted';
+  String get booking_benefit_not_included => 'booking_benefit_not_included';
+  String get booking_benefit_failed => 'booking_benefit_failed';
+  String get booking_benefit_lost_title => 'booking_benefit_lost_title';
+  String get booking_benefit_lost_message => 'booking_benefit_lost_message';
+  String get booking_benefit_pay => 'booking_benefit_pay';
+  String get booking_benefit_used => 'booking_benefit_used';
 }

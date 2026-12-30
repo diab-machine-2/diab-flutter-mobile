@@ -16,6 +16,7 @@ class CreateBookingAppointmentRequest {
     this.note,
     this.photoUrls,
     this.expectedPrice,
+    this.useBenefit,
     this.fullName,
     this.phone,
   });
@@ -39,6 +40,10 @@ class CreateBookingAppointmentRequest {
 
   /// Price the user saw; a mismatch returns `booking_price_changed`.
   final int? expectedPrice;
+
+  /// true = take one use of the bundle; left out to pay as usual. Fails with
+  /// `booking_benefit_unavailable` when the bundle no longer covers it.
+  final bool? useBenefit;
 
   /// The app profile's name, used when the booking profile has none.
   final String? fullName;

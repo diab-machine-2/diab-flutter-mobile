@@ -26,6 +26,7 @@ Map<String, dynamic> _$CreateBookingAppointmentRequestToJson(
   writeNotNull('note', instance.note);
   writeNotNull('photoUrls', instance.photoUrls);
   writeNotNull('expectedPrice', instance.expectedPrice);
+  writeNotNull('useBenefit', instance.useBenefit);
   writeNotNull('fullName', instance.fullName);
   writeNotNull('phone', instance.phone);
   return val;

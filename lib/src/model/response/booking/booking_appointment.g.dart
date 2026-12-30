@@ -92,6 +92,9 @@ BookingAppointment _$BookingAppointmentFromJson(Map<String, dynamic> json) =>
           const [],
       price: (json['price'] as num?)?.toInt() ?? 0,
       paidAmount: (json['paidAmount'] as num?)?.toInt() ?? 0,
+      benefit: json['benefit'] == null
+          ? null
+          : BookingBenefit.fromJson(json['benefit'] as Map<String, dynamic>),
       holdExpiresAt: json['holdExpiresAt'] as String?,
       canCancel: json['canCancel'] as bool? ?? false,
       canReschedule: json['canReschedule'] as bool? ?? false,

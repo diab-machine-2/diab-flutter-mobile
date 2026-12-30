@@ -41,9 +41,7 @@ class BookingV2FlowPage extends StatefulWidget {
     Key? key,
     required this.mode,
     this.specialtyId,
-    this.specialtyNames = const [],
     this.clinicId,
-    this.entryCheck,
     this.repository,
   }) : super(key: key);
 
@@ -51,15 +49,10 @@ class BookingV2FlowPage extends StatefulWidget {
   /// pick it, both happy flows start at HF1 (Nhu cầu khám).
   final BookingMode mode;
 
-  /// Set when opened from a specialty or clinic page: that step is skipped.
+  /// Set when opened from a benefit, a specialty or a clinic: that step is
+  /// skipped.
   final String? specialtyId;
   final String? clinicId;
-
-  /// The specialty by name, from an entry point without its id (a benefit).
-  final List<String> specialtyNames;
-
-  /// See [BookingFlowCubit.entryAllowed].
-  final Future<bool>? entryCheck;
 
   /// Defaults to the shared [BookingRepository.instance]; tests pass their own.
   final BookingRepository? repository;
@@ -71,14 +64,12 @@ class BookingV2FlowPage extends StatefulWidget {
 class _BookingV2FlowPageState extends State<BookingV2FlowPage> {
   final _navigatorKey = GlobalKey<NavigatorState>();
   late final BookingFlowCubit _cubit;
-  late Future<void> _started;
+  late final Future<void> _started;
 
   /// An entry point's specialty or clinic decides the first screen, so it has
   /// to be known first. Without one the flow opens at once.
   bool get _waitsForEntry =>
-      widget.specialtyId != null ||
-      widget.specialtyNames.isNotEmpty ||
-      widget.clinicId != null;
+      widget.specialtyId != null || widget.clinicId != null;
 
   @override
   void initState() {
@@ -86,19 +77,13 @@ class _BookingV2FlowPageState extends State<BookingV2FlowPage> {
     final repository = widget.repository ?? BookingRepository.instance;
     // Normally already warm from Home; cheap when it is.
     repository.warmUp();
-    _cubit = BookingFlowCubit(repository, entryCheck: widget.entryCheck);
+    _cubit = BookingFlowCubit(repository);
     _started = _cubit.start(
       widget.mode,
       specialtyId: widget.specialtyId,
-      specialtyNames: widget.specialtyNames,
       clinicId: widget.clinicId,
     );
-    if (!_waitsForEntry) {
-      _followFirstScreen(_cubit.state.firstScreen);
-    } else {
-      // HF1, which waits for the entry point's check, may be skipped.
-      _started = Future.wait([_started, _cubit.entryAllowed]);
-    }
+    if (!_waitsForEntry) _followFirstScreen(_cubit.state.firstScreen);
   }
 
   /// HF1 is on screen before the server's flow is known. When that flow starts
@@ -106,7 +91,6 @@ class _BookingV2FlowPageState extends State<BookingV2FlowPage> {
   Future<void> _followFirstScreen(BookingStep opened) async {
     await _started;
     if (!mounted || _cubit.state.firstScreen == opened) return;
-    if (!await _cubit.entryAllowed || !mounted) return;
     final nested = _navigatorKey.currentState;
     if (nested == null || nested.canPop() || _cubit.state.specialty != null) {
       return;

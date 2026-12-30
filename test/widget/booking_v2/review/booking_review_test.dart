@@ -24,6 +24,22 @@ class _Source extends BookingMockSource {
 
   final List<CreateBookingAppointmentRequest> sent = [];
   Completer<void>? gate;
+  Completer<void>? benefitGate;
+
+  @override
+  Future<dynamic> benefit({
+    required String clinicId,
+    required String mode,
+    String? specialtyId,
+    String? doctorId,
+  }) async {
+    await benefitGate?.future;
+    return super.benefit(
+        clinicId: clinicId,
+        mode: mode,
+        specialtyId: specialtyId,
+        doctorId: doctorId);
+  }
 
   @override
   Future<dynamic> createAppointment(
@@ -163,6 +179,12 @@ void main() {
       ),
     );
     await tester.tap(find.text('host'));
+    await tester.pumpAndSettle();
+  }
+
+  /// What HF3 does on the way here.
+  Future<void> askBenefit(WidgetTester tester) async {
+    unawaited(flow.loadBenefit());
     await tester.pumpAndSettle();
   }
 
@@ -339,6 +361,132 @@ void main() {
     expect(source.sent.last.expectedPrice, 550000);
   });
 
+  group('ID-58: the bundle pays', () {
+    testWidgets('free, with the use it takes, and sent as such',
+        (tester) async {
+      await pumpPage(tester);
+      await askBenefit(tester);
+      expect(find.text('Miễn phí · 30 phút'), findsOneWidget);
+      expect(find.text('Khám Đái tháo đường'), findsOneWidget);
+      expect(find.text('Còn 1 lượt sau lịch này'), findsOneWidget);
+      await submit(tester);
+      expect(source.sent.single.useBenefit, isTrue);
+      expect(source.sent.single.expectedPrice, 0);
+      expect(find.text('Đặt lịch\nthành công'), findsOneWidget);
+    });
+
+    testWidgets('online: no payment', (tester) async {
+      await pumpPage(tester, mode: BookingMode.online);
+      await askBenefit(tester);
+      expect(find.text('Thanh toán'), findsNothing);
+      await submit(tester);
+      expect(gateway.opened, isEmpty);
+      expect(find.text('Đặt lịch\nthành công'), findsOneWidget);
+    });
+
+    testWidgets('"Không dùng quyền lợi" pays as usual, and back',
+        (tester) async {
+      await pumpPage(tester, mode: BookingMode.online);
+      await askBenefit(tester);
+      await tester.tap(find.text('Không dùng quyền lợi'));
+      await tester.pumpAndSettle();
+      expect(find.text('500.000đ · 30 phút'), findsOneWidget);
+      expect(find.text('Còn 2 lượt'), findsOneWidget);
+      expect(find.text('Thanh toán'), findsOneWidget);
+
+      await tester.tap(find.text('Dùng quyền lợi'));
+      await tester.pumpAndSettle();
+      expect(find.text('Miễn phí · 30 phút'), findsOneWidget);
+
+      await tester.tap(find.text('Không dùng quyền lợi'));
+      await tester.pumpAndSettle();
+      await submit(tester);
+      expect(source.sent.single.useBenefit, isNull);
+      expect(source.sent.single.expectedPrice, 500000);
+      expect(pushed, ['payment']);
+    });
+
+    testWidgets('no use left: says so and charges', (tester) async {
+      await pumpPage(tester);
+      source.benefitLeft = 0;
+      await askBenefit(tester);
+      expect(find.textContaining('đã hết lượt'), findsOneWidget);
+      expect(find.text('500.000đ · 30 phút'), findsOneWidget);
+      await submit(tester);
+      expect(source.sent.single.useBenefit, isNull);
+    });
+
+    for (final pays in [true, false]) {
+      testWidgets('lost while booking: the price, then ${pays ? 'pays' : 'not'}',
+          (tester) async {
+        await pumpPage(tester);
+        await askBenefit(tester);
+        source.failNext(409, 'booking_benefit_unavailable',
+            data: {'reason': 'exhausted', 'newPrice': 550000});
+        await submit(tester);
+        expect(find.text('Quyền lợi không còn dùng được'), findsOneWidget);
+        expect(find.textContaining('Phí khám là 550.000đ'), findsOneWidget);
+        await tester.tap(find.text(pays ? 'Đặt và trả phí' : 'Để sau'));
+        await tester.pumpAndSettle();
+        expect(source.sent, hasLength(pays ? 2 : 1));
+        if (pays) {
+          expect(source.sent.last.useBenefit, isNull);
+          expect(source.sent.last.expectedPrice, 550000);
+          expect(find.text('Đặt lịch\nthành công'), findsOneWidget);
+        } else {
+          expect(find.text('550.000đ · 30 phút'), findsOneWidget);
+          expect(find.textContaining('đã hết lượt'), findsOneWidget);
+        }
+      });
+    }
+
+    testWidgets('could not ask: says so, and "Thử lại" asks again',
+        (tester) async {
+      await pumpPage(tester);
+      source.failNext(500, 'booking_error');
+      await askBenefit(tester);
+      expect(find.textContaining('Chưa kiểm tra được'), findsOneWidget);
+      expect(find.text('500.000đ · 30 phút'), findsOneWidget);
+      await tester.tap(find.text('Thử lại'));
+      await tester.pumpAndSettle();
+      expect(find.text('Miễn phí · 30 phút'), findsOneWidget);
+    });
+
+    testWidgets('a server without benefits: nothing to say', (tester) async {
+      await pumpPage(tester);
+      source.failNext(404, 'not_found');
+      await askBenefit(tester);
+      expect(find.textContaining('quyền lợi'), findsNothing);
+      expect(find.text('500.000đ · 30 phút'), findsOneWidget);
+    });
+
+    testWidgets('no price and no booking before the answer', (tester) async {
+      await pumpPage(tester);
+      source.benefitGate = Completer();
+      unawaited(flow.loadBenefit());
+      await tester.pump();
+      await tester.pump();
+      expect(find.textContaining('Đang kiểm tra'), findsOneWidget);
+      expect(find.textContaining('500.000đ'), findsNothing);
+      await tester.tap(find.byType(BookingButton));
+      expect(source.sent, isEmpty);
+      source.benefitGate!.complete();
+      await tester.pumpAndSettle();
+      expect(find.text('Miễn phí · 30 phút'), findsOneWidget);
+    });
+
+    testWidgets('never answered: 10 seconds, then at full price',
+        (tester) async {
+      await pumpPage(tester);
+      source.benefitGate = Completer();
+      unawaited(flow.loadBenefit());
+      await tester.pump(const Duration(seconds: 11));
+      expect(find.textContaining('Chưa kiểm tra được'), findsOneWidget);
+      await submit(tester);
+      expect(source.sent.single.useBenefit, isNull);
+    });
+  });
+
   testWidgets('no valid phone: asks first, and books only with one',
       (tester) async {
     await pumpPage(tester, patient: (name: 'Minh Cam', phone: ''));
@@ -390,6 +538,7 @@ void main() {
         child: child!,
       ),
     );
+    await askBenefit(tester);
     await submit(tester);
     expect(tester.takeException(), isNull);
   });

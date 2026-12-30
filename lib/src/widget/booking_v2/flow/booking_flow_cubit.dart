@@ -5,6 +5,7 @@ import 'package:equatable/equatable.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:medical/src/model/request/booking/booking_requests.dart';
 import 'package:medical/src/model/response/booking/booking_appointment.dart';
+import 'package:medical/src/model/response/booking/booking_benefit.dart';
 import 'package:medical/src/model/response/booking/booking_catalog.dart';
 import 'package:medical/src/repo/booking/booking_repository.dart';
 import 'package:medical/src/repo/booking/booking_result.dart';
@@ -24,25 +25,24 @@ class BookingFlowCubit extends Cubit<BookingFlowState> {
     this._repository, {
     BookingFlowState? initial,
     BookingPhotoEncoder encodePhoto = encodeBookingPhoto,
-    Future<bool>? entryCheck,
   })  : _encodePhoto = encodePhoto,
-        entryAllowed = entryCheck ?? Future.value(true),
         super(initial ?? const BookingFlowState());
 
   final BookingRepository _repository;
   final BookingPhotoEncoder _encodePhoto;
   int _photoId = 0;
 
-  /// Whether the entry point lets this booking go on. Its check may still be
-  /// running while HF1 is on screen; no step after HF1 opens before it answers.
-  /// On false the entry point closes the flow and says why.
-  final Future<bool> entryAllowed;
-
   /// For the step screens' own cubits (one repository per flow).
   BookingRepository get repository => _repository;
 
   /// Guards [_loadFlow] against an older answer landing after a newer one.
   int _flowRequest = 0;
+
+  /// Same, for [loadBenefit].
+  int _benefitRequest = 0;
+
+  /// Past it the booking goes on without the answer, and the screen says so.
+  static const _benefitWait = Duration(seconds: 10);
 
   /// Keys of sends whose outcome is unknown, by what they would book
   /// ([_bookingIdentity]). Going back and picking the same time again, or
@@ -86,23 +86,18 @@ class BookingFlowCubit extends Cubit<BookingFlowState> {
 
   /// Opens the flow from an entry point. A specialty page passes
   /// [specialtyId], a clinic page [clinicId]: those steps are then skipped
-  /// ([BookingFlowState.firstScreen]). An entry point that does not know the
-  /// new system's ids passes the need's names instead ([specialtyNames]).
-  /// Anything that cannot be resolved, or a clinic that does not offer
-  /// [mode], is dropped and the user picks as usual. Reads the cache first,
-  /// so a warm app opens without waiting.
+  /// ([BookingFlowState.firstScreen]). Anything that cannot be resolved, or a
+  /// clinic that does not offer [mode], is dropped and the user picks as
+  /// usual. Reads the cache first, so a warm app opens without waiting.
   Future<void> start(
     BookingMode mode, {
     String? specialtyId,
-    List<String> specialtyNames = const [],
     String? clinicId,
   }) async {
     emit(BookingFlowState(mode: mode));
-    final specialty = specialtyId != null
-        ? await _resolveSpecialty((s) => s.id == specialtyId, mode)
-        : specialtyNames.isNotEmpty
-            ? await _resolveSpecialtyNamed(specialtyNames, mode)
-            : null;
+    final specialty = specialtyId == null
+        ? null
+        : await _resolveSpecialty((s) => s.id == specialtyId, mode);
     final clinic =
         clinicId == null ? null : await _resolveClinic(clinicId, mode);
     if (isClosed) return;
@@ -325,6 +320,48 @@ class BookingFlowCubit extends Cubit<BookingFlowState> {
     });
   }
 
+  /// Asks whether the bundle pays for the current choice, whichever way the
+  /// user came in. Called when leaving HF3, so HF5 usually has the answer.
+  Future<void> loadBenefit() async {
+    final clinic = state.clinic;
+    final mode = state.mode;
+    if (clinic == null || mode == null) return;
+    final request = ++_benefitRequest;
+    emit(state.copyWith(
+        benefit: null, benefitPending: true, benefitFailed: false));
+    final result = await _repository
+        .benefit(
+          clinicId: clinic.id,
+          mode: mode,
+          specialtyId: state.specialty?.id,
+          doctorId: state.doctor?.id,
+        )
+        .timeout(_benefitWait,
+            onTimeout: () => const BookingError(
+                BookingFailure(kind: BookingFailureKind.timeout)));
+    if (isClosed || request != _benefitRequest) return;
+    final failure = result.failureOrNull;
+    emit(state.copyWith(
+      benefit: result.dataOrNull,
+      benefitPending: false,
+      // 404: a server without benefits, nothing to tell the user.
+      benefitFailed: failure != null && failure.statusCode != 404,
+      idempotencyKey: null,
+    ));
+  }
+
+  /// "Không dùng quyền lợi" / "Dùng quyền lợi" on HF5.
+  void declineBenefit(bool declines) => emit(
+      state.copyWith(declinesBenefit: declines, idempotencyKey: null));
+
+  /// After `booking_benefit_unavailable`: the visit costs its full price.
+  void benefitLost(BookingFailure failure) => emit(state.copyWith(
+        benefit: BookingBenefitQuote(
+            reason: failure.data?['reason'] as String?),
+        slotPrice: failure.newPrice ?? state.displayPrice,
+        idempotencyKey: null,
+      ));
+
   /// Key for `POST appointments`: made on the first tap, the same on every
   /// resend until a choice changes.
   String idempotencyKeyForSubmit() {
@@ -355,7 +392,8 @@ class BookingFlowCubit extends Cubit<BookingFlowState> {
       specialtyId: s.specialty?.id,
       note: note.isEmpty ? null : note,
       photoUrls: s.photoUrls.isEmpty ? null : s.photoUrls,
-      expectedPrice: s.displayPrice,
+      expectedPrice: s.payablePrice,
+      useBenefit: s.usesBenefit ? true : null,
       fullName: fullName,
       phone: phone,
     );
@@ -422,20 +460,6 @@ class BookingFlowCubit extends Cubit<BookingFlowState> {
         r.specialtyId,
         r.startAt,
       ].join('|');
-
-  /// The need called like the first of [names] that is one. Whole names
-  /// only: a visit for the wrong need is worse than picking it by hand.
-  Future<BookingSpecialty?> _resolveSpecialtyNamed(
-      List<String> names, BookingMode mode) async {
-    for (final key in {for (final n in names) bookingNeedKey(n)}) {
-      if (key.isEmpty) continue;
-      // The list is cached after the first look.
-      final found = await _resolveSpecialty(
-          (s) => bookingNeedKey(s.name ?? '') == key, mode);
-      if (found != null) return found;
-    }
-    return null;
-  }
 
   Future<BookingSpecialty?> _resolveSpecialty(
       bool Function(BookingSpecialty) test, BookingMode mode) async {
@@ -573,12 +597,3 @@ String newIdempotencyKey([Random? random]) {
   return '${hex.substring(0, 8)}-${hex.substring(8, 12)}-'
       '${hex.substring(12, 16)}-${hex.substring(16, 20)}-${hex.substring(20)}';
 }
-
-/// A need's name without what differs between two lists of them: case,
-/// punctuation and a leading "Khám" ("Khám cơ xương khớp" is the need
-/// "Cơ xương khớp").
-String bookingNeedKey(String name) => name
-    .toLowerCase()
-    .replaceAll(RegExp(r'[\s,;/&().-]+'), ' ')
-    .trim()
-    .replaceFirst(RegExp(r'^khám '), '');

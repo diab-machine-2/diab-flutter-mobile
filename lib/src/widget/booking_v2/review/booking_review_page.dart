@@ -26,6 +26,7 @@ import '../flow/booking_flow_cubit.dart';
 import '../payment/booking_payment_cubit.dart';
 import '../payment/booking_payment_page.dart';
 import '../time/booking_slot_view.dart';
+import 'booking_benefit_card.dart';
 import 'booking_patient.dart';
 
 /// HF5 "Thông tin lịch hẹn" (5b–5f): everything picked, then "Đặt lịch", or
@@ -124,6 +125,9 @@ class _BookingReviewPageState extends State<BookingReviewPage> {
           when failure.code == BookingFailure.priceChanged &&
               failure.newPrice != null:
         await _priceChanged(failure.newPrice!);
+      case BookingError(:final failure)
+          when failure.code == BookingFailure.benefitUnavailable:
+        await _benefitLost(failure);
       case BookingError(:final failure):
         setState(() => _failure = failure);
     }
@@ -172,6 +176,21 @@ class _BookingReviewPageState extends State<BookingReviewPage> {
           .tr(args: [bookingPrice(price)]),
       confirmLabel: R.string.booking_understood.tr(),
     );
+  }
+
+  /// The last use went meanwhile, or the bundle ran out: nothing was booked.
+  /// Paying is a new decision, so it is asked.
+  Future<void> _benefitLost(BookingFailure failure) async {
+    final flow = context.read<BookingFlowCubit>()..benefitLost(failure);
+    final pays = await showBookingConfirmDialog(
+      context,
+      title: R.string.booking_benefit_lost_title.tr(),
+      message: R.string.booking_benefit_lost_message
+          .tr(args: [bookingPrice(flow.state.displayPrice ?? 0)]),
+      cancelLabel: R.string.later.tr(),
+      confirmLabel: R.string.booking_benefit_pay.tr(),
+    );
+    if (pays && mounted) await _book();
   }
 
   @override
@@ -239,6 +258,7 @@ class _BookingReviewPageState extends State<BookingReviewPage> {
             ),
           const SizedBox(height: 28),
           _DoctorRow(flow: flow),
+          BookingBenefitCard(flow: flow, locked: locked),
           const SizedBox(height: 28),
           BookingInfoRow(
             leading: const BookingRoundIcon(Icons.person_outline),
@@ -322,10 +342,14 @@ class _DoctorRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final doctor = flow.doctor;
-    final price = flow.displayPrice;
+    // Not before the benefit is known: 500.000đ turning into "Miễn phí".
+    final price = flow.benefitPending ? null : flow.payablePrice;
     final minutes = _minutes();
     final cost = [
-      if (price != null) bookingPrice(price),
+      if (price != null)
+        flow.usesBenefit && price == 0
+            ? R.string.booking_free.tr()
+            : bookingPrice(price),
       if (minutes != null)
         R.string.booking_doctor_minutes.tr(args: ['$minutes']),
     ].join(' · ');

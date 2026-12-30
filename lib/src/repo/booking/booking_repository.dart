@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:medical/src/model/request/booking/booking_requests.dart';
 import 'package:medical/src/model/response/booking/booking_appointment.dart';
+import 'package:medical/src/model/response/booking/booking_benefit.dart';
 import 'package:medical/src/model/response/booking/booking_catalog.dart';
 import 'package:medical/src/model/response/booking/booking_payment.dart';
 
@@ -411,6 +412,24 @@ class BookingRepository {
     if (result case BookingSuccess(:final data)) _putAppointment(data);
     return result;
   }
+
+  /// Whether the bundle pays for this visit. Never cached: the uses left
+  /// change with every booking, also on another device.
+  Future<BookingResult<BookingBenefitQuote>> benefit({
+    required String clinicId,
+    required BookingMode mode,
+    String? specialtyId,
+    String? doctorId,
+  }) =>
+      _call(
+        () => _source.benefit(
+          clinicId: clinicId,
+          mode: mode.apiValue,
+          specialtyId: specialtyId,
+          doctorId: doctorId,
+        ),
+        (data) => BookingBenefitQuote.fromJson(_map(data)),
+      );
 
   /// `POST appointments`. [idempotencyKey] comes from the flow (made once
   /// per "Đặt lịch" tap, reused on every resend), so a retry after a lost

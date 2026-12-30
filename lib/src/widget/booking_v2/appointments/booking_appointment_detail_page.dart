@@ -331,7 +331,10 @@ class _DetailViewState extends State<_DetailView> {
     final doctor = a.cardDoctor;
     final minutes = a.minutes;
     final cost = [
-      if (a.price > 0) bookingPrice(a.price),
+      if (a.price > 0)
+        bookingPrice(a.price)
+      else if (a.benefit != null)
+        R.string.booking_free.tr(),
       if (minutes != null)
         R.string.booking_doctor_minutes.tr(args: ['$minutes']),
     ].join(' · ');
@@ -388,6 +391,12 @@ class _DetailViewState extends State<_DetailView> {
                 : R.string.booking_doctor_let_diab.tr()),
         lines: [a.doctor?.specialtiesText ?? ''],
         strongLine: cost.isEmpty ? null : cost,
+        below: a.benefit?.name == null
+            ? null
+            : Text(
+                R.string.booking_benefit_used.tr(args: [a.benefit!.name!]),
+                style: R.style.smallTextStyle.neutral3,
+              ),
       ),
       const SizedBox(height: 28),
       BookingInfoRow(

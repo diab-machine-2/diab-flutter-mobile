@@ -25,6 +25,10 @@ class BookingFlowState extends Equatable {
     this.submitting = false,
     this.booked = false,
     this.flowPending = false,
+    this.benefit,
+    this.benefitPending = false,
+    this.benefitFailed = false,
+    this.declinesBenefit = false,
   });
 
   final BookingMode? mode;
@@ -72,6 +76,25 @@ class BookingFlowState extends Equatable {
   /// [flow] is the previous one: a step that depends on it waits.
   final bool flowPending;
 
+  /// Whether the bundle pays for this visit; null until asked
+  /// ([BookingFlowCubit.loadBenefit]).
+  final BookingBenefitQuote? benefit;
+
+  /// The answer is on its way: the price is not known yet.
+  final bool benefitPending;
+
+  /// The server could not be asked. The visit then costs its full price,
+  /// which the user must be told rather than find out later.
+  final bool benefitFailed;
+
+  /// "Không dùng quyền lợi": pay as usual and keep the use.
+  final bool declinesBenefit;
+
+  bool get usesBenefit => !declinesBenefit && (benefit?.covered ?? false);
+
+  /// What this booking costs the user.
+  int? get payablePrice => usesBenefit ? benefit!.payableAmount : displayPrice;
+
   /// Offline with a clinic that has branches, unless the server's flow skips
   /// the branch pick (`chooseBranch: false`, the slot then carries it). A
   /// clinic without branches skips the pick too (2j) and books without one.
@@ -115,7 +138,7 @@ class BookingFlowState extends Equatable {
   /// The payment step is skipped when the visit is free (BE doc 22/12:
   /// "Giá khám 0đ thì app bỏ qua bước").
   bool _isScreen(BookingStep step, List<BookingStep> list) =>
-      (step.isScreen && !(step == BookingStep.payment && displayPrice == 0)) ||
+      (step.isScreen && !(step == BookingStep.payment && payablePrice == 0)) ||
       (step == BookingStep.branch &&
           !list.contains(BookingStep.clinic) &&
           needsBranch);
@@ -196,7 +219,7 @@ class BookingFlowState extends Equatable {
     );
   }
 
-  /// Price to show before a slot is chosen.
+  /// Price without the bundle's benefit, also before a slot is chosen.
   int? get displayPrice {
     if (slotPrice != null) return slotPrice;
     final m = mode;
@@ -207,6 +230,7 @@ class BookingFlowState extends Equatable {
 
   bool get canSubmit =>
       !booked &&
+      !benefitPending &&
       mode != null &&
       clinic != null &&
       slot != null &&
@@ -231,6 +255,10 @@ class BookingFlowState extends Equatable {
     bool? submitting,
     bool? booked,
     bool? flowPending,
+    Object? benefit = _unset,
+    bool? benefitPending,
+    bool? benefitFailed,
+    bool? declinesBenefit,
   }) =>
       BookingFlowState(
         mode: identical(mode, _unset) ? this.mode : mode as BookingMode?,
@@ -262,6 +290,12 @@ class BookingFlowState extends Equatable {
         submitting: submitting ?? this.submitting,
         booked: booked ?? this.booked,
         flowPending: flowPending ?? this.flowPending,
+        benefit: identical(benefit, _unset)
+            ? this.benefit
+            : benefit as BookingBenefitQuote?,
+        benefitPending: benefitPending ?? this.benefitPending,
+        benefitFailed: benefitFailed ?? this.benefitFailed,
+        declinesBenefit: declinesBenefit ?? this.declinesBenefit,
       );
 
   @override
@@ -283,5 +317,9 @@ class BookingFlowState extends Equatable {
         submitting,
         booked,
         flowPending,
+        benefit,
+        benefitPending,
+        benefitFailed,
+        declinesBenefit,
       ];
 }

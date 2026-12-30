@@ -42,8 +42,7 @@ class _BookingNeedView extends StatefulWidget {
 }
 
 class _BookingNeedViewState extends State<_BookingNeedView> {
-  /// The need picked while its flow (or the entry point's check) is on its
-  /// way: it shows a spinner and further taps are ignored.
+  /// The need picked while its flow is on its way: it shows a spinner and further taps are ignored.
   String? _pickingId;
 
   Future<void> _pick(BuildContext context, BookingSpecialty specialty) async {
@@ -57,7 +56,6 @@ class _BookingNeedViewState extends State<_BookingNeedView> {
       flow.selectSpecialty(specialty);
       // The next screen depends on this need's flow; it is usually cached.
       await flow.flowSettled();
-      if (!await flow.entryAllowed) return;
       // Back was pressed while waiting.
       if (!context.mounted || !(ModalRoute.of(context)?.isCurrent ?? true)) {
         return;

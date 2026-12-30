@@ -12,6 +12,7 @@ import 'package:medical/src/utils/const.dart';
 import 'package:medical/src/widget/base/base_state.dart';
 import 'package:medical/src/widget/base/custom_appbar.dart';
 import 'package:medical/src/widget/home/widget/home_support_functions.dart';
+import 'package:medical/src/widget/booking_v2/booking_v2_flag.dart';
 import 'package:medical/src/widgets/gap_widget.dart';
 import 'package:medical/src/widgets/shimmer_box.dart';
 import 'benefit_availability_guard.dart';
@@ -867,7 +868,9 @@ class _BenefitIntroduceBundlePageState
     // `report`/`dsp` don't track a consumable quota — `quantityUsed` means
     // "ready"/"joined" for them, not remaining count (see `showProgress`).
     final bool tracksQuota = type != BenefitBundleItemType.report &&
-        type != BenefitBundleItemType.dsp;
+        type != BenefitBundleItemType.dsp &&
+        // The new booking flow goes on without a use left, at the full price.
+        !(type == BenefitBundleItemType.booking && isBookingV2Enabled());
     if (tracksQuota &&
         !item.isUnlimitedBenefit &&
         (item.quantity ?? 0) > 0 &&
@@ -886,8 +889,6 @@ class _BenefitIntroduceBundlePageState
             item.bookingType == Const.BENEFIT_BOOKING_AT_CLINIC) {
           mappedBookingType = Const.BENEFIT_BOOKING_AT_CLINIC;
         }
-        // The item's own counter can lag behind the server (a booking made on
-        // another device), so ask `booking-check` before opening the flow.
         await openBenefitBooking(
           context,
           bookingType: mappedBookingType,
@@ -899,10 +900,7 @@ class _BenefitIntroduceBundlePageState
             'itemId': item.itemId,
             'itemType': item.itemType,
           },
-          specialtyNames: [
-            if (item.specialtyName case final name?) name,
-            if (item.name case final name?) name,
-          ],
+          bookingSpecialtyId: item.bookingSpecialtyId,
         );
         break;
 

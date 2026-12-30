@@ -205,6 +205,8 @@ void main() {
     await tester.tap(find.byType(BookingButton));
     await tester.pumpAndSettle();
     expect(pushed, [BookingStep.reason.name]);
+    // ID-58: asked on the way, so HF5 opens with the answer.
+    expect(flow.state.benefit, isNotNull);
   });
 
   testWidgets('3c: the doctor is full, "Chọn bác sĩ khác" goes back to HF2c',
