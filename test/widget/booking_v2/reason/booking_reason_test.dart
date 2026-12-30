@@ -116,6 +116,13 @@ void main() {
     expect(pushed, ['review']);
   });
 
+  // ID-57: the pill cut the title on phones; Figma HF4 has none.
+  testWidgets('no "Hỗ trợ" next to the title', (tester) async {
+    await pumpPage(tester);
+    expect(find.text('Lý do khám & triệu chứng'), findsOneWidget);
+    expect(find.text('Hỗ trợ'), findsNothing);
+  });
+
   testWidgets('online: the doctor is the title', (tester) async {
     await pumpPage(tester, mode: BookingMode.online);
     expect(find.text('BS. Nguyễn Thu Hà'), findsOneWidget);

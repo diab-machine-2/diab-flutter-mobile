@@ -480,7 +480,6 @@ class BookingFlowCubit extends Cubit<BookingFlowState> {
         clinicId: clinic.id,
         mode: state.mode,
         branchId: state.branch?.id,
-        specialtyId: state.specialty?.id,
       );
     }
   }

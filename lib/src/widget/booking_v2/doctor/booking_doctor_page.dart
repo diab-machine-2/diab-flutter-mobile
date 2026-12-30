@@ -37,7 +37,6 @@ class BookingDoctorPage extends StatelessWidget {
         clinicId: s.clinic?.id,
         mode: s.mode,
         branchId: s.mode == BookingMode.offline ? s.branch?.id : null,
-        specialtyId: s.specialty?.id,
       )..load(),
       child: const _BookingDoctorView(),
     );

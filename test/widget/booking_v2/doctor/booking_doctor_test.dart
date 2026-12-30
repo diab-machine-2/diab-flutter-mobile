@@ -41,30 +41,35 @@ class _DoctorSource extends BookingMockSource {
 
   final List<Map<String, dynamic>>? list;
 
+  /// `specialtyId` of every request.
+  final askedNeeds = <String?>[];
+
   @override
   Future<dynamic> doctors({
     String? clinicId,
     String? mode,
     String? branchId,
     String? specialtyId,
-  }) async =>
-      {
-        'meta': {'success': true},
-        'data': list ??
-            [
-              _doctorJson(
-                'dr-ha',
-                'Nguyễn Thu Hà',
-                visited: true,
-                next: '2027-01-07T13:30:00+07:00',
-                sessions: [
-                  {'date': '2027-01-07', 'period': 'afternoon', 'availableCount': 5},
-                  {'date': '2027-01-08', 'period': 'morning', 'availableCount': 6},
-                ],
-              ),
-              _doctorJson('dr-khoa', 'Trần Minh Khoa'),
-            ],
-      };
+  }) async {
+    askedNeeds.add(specialtyId);
+    return {
+      'meta': {'success': true},
+      'data': list ??
+          [
+            _doctorJson(
+              'dr-ha',
+              'Nguyễn Thu Hà',
+              visited: true,
+              next: '2027-01-07T13:30:00+07:00',
+              sessions: [
+                {'date': '2027-01-07', 'period': 'afternoon', 'availableCount': 5},
+                {'date': '2027-01-08', 'period': 'morning', 'availableCount': 6},
+              ],
+            ),
+            _doctorJson('dr-khoa', 'Trần Minh Khoa'),
+          ],
+    };
+  }
 }
 
 final _clinic = BookingClinic(id: 'cl-weight', supportsOnline: true);
@@ -222,13 +227,15 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  test('the cubit asks with the clinic, mode, branch and need', () async {
-    final repo = BookingRepository(
-        source: _DoctorSource(), disk: MemoryBookingDiskCache());
+  // ID-59: narrowing by the need hid the branch's doctors tagged with other
+  // specialties, and the page said there was no doctor.
+  test('the cubit asks with the clinic, mode and branch, not the need',
+      () async {
+    final source = _DoctorSource();
+    final repo =
+        BookingRepository(source: source, disk: MemoryBookingDiskCache());
     final cubit = BookingDoctorCubit(repo,
-        clinicId: 'cl-weight',
-        mode: BookingMode.online,
-        specialtyId: 'sp-diabetes');
+        clinicId: 'cl-weight', mode: BookingMode.offline, branchId: 'br-1');
     addTearDown(cubit.close);
     await cubit.load();
     expect((cubit.state as BookingDoctorLoaded).doctors.map((d) => d.id),
@@ -236,8 +243,9 @@ void main() {
     expect(
         repo.peekDoctors(
             clinicId: 'cl-weight',
-            mode: BookingMode.online,
-            specialtyId: 'sp-diabetes'),
+            mode: BookingMode.offline,
+            branchId: 'br-1'),
         isNotNull);
+    expect(source.askedNeeds, [null]);
   });
 }

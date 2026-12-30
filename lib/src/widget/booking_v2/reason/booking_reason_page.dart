@@ -14,7 +14,6 @@ import '../common/booking_date_format.dart';
 import '../common/booking_edit_button.dart';
 import '../common/booking_photo_viewer.dart';
 import '../common/booking_scaffold.dart';
-import '../common/booking_support_sheet.dart';
 import '../doctor/booking_doctor_avatar.dart';
 import '../flow/booking_flow_cubit.dart';
 import 'booking_note_suggestion.dart';
@@ -98,7 +97,6 @@ class _BookingReasonPageState extends State<BookingReasonPage> {
     return BookingScaffold(
       title: R.string.booking_reason_title.tr(),
       onBack: () => popBookingStep(context),
-      onSupport: () => showBookingSupportSheet(context, config: config),
       bottom: BookingButton(
         label: flow.isUploadingPhotos
             ? R.string.booking_photo_uploading.tr()

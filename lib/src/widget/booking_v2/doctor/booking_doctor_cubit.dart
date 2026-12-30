@@ -5,8 +5,9 @@ import 'package:medical/src/repo/booking/booking_result.dart';
 
 part 'booking_doctor_state.dart';
 
-/// HF2c: the doctors of the chosen clinic (and branch, offline) for the
-/// chosen need. Paints the cached list at once and refreshes it; the
+/// HF2c: every doctor of the chosen clinic (and branch, offline), not
+/// narrowed to the chosen need: the clinic treats it, so any of its doctors
+/// can be booked. Paints the cached list at once and refreshes it; the
 /// skeleton shows only on a cold cache.
 class BookingDoctorCubit extends Cubit<BookingDoctorState> {
   BookingDoctorCubit(
@@ -14,14 +15,12 @@ class BookingDoctorCubit extends Cubit<BookingDoctorState> {
     required this.clinicId,
     required this.mode,
     this.branchId,
-    this.specialtyId,
   }) : super(const BookingDoctorLoading());
 
   final BookingRepository _repository;
   final String? clinicId;
   final BookingMode? mode;
   final String? branchId;
-  final String? specialtyId;
 
   Future<void> load({bool force = false}) async {
     final cached = force
@@ -30,7 +29,6 @@ class BookingDoctorCubit extends Cubit<BookingDoctorState> {
             clinicId: clinicId,
             mode: mode,
             branchId: branchId,
-            specialtyId: specialtyId,
           );
     if (cached != null && cached.isNotEmpty) {
       emit(BookingDoctorLoaded(cached));
@@ -40,7 +38,6 @@ class BookingDoctorCubit extends Cubit<BookingDoctorState> {
       clinicId: clinicId,
       mode: mode,
       branchId: branchId,
-      specialtyId: specialtyId,
       force: force,
     );
     if (isClosed) return;

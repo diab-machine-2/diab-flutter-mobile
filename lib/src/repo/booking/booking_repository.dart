@@ -203,35 +203,30 @@ class BookingRepository {
         parse: (data) => BookingClinic.fromJson(_map(data)),
       );
 
-  String _doctorsKey(String? clinicId, BookingMode? mode, String? branchId,
-          String? specialtyId) =>
-      'doctors|$clinicId|${mode?.apiValue}|$branchId|$specialtyId';
+  String _doctorsKey(String? clinicId, BookingMode? mode, String? branchId) =>
+      'doctors|$clinicId|${mode?.apiValue}|$branchId';
 
   List<BookingDoctor>? peekDoctors({
     String? clinicId,
     BookingMode? mode,
     String? branchId,
-    String? specialtyId,
   }) =>
-      _peek<List<BookingDoctor>>(
-          _doctorsKey(clinicId, mode, branchId, specialtyId));
+      _peek<List<BookingDoctor>>(_doctorsKey(clinicId, mode, branchId));
 
   Future<BookingResult<List<BookingDoctor>>> doctors({
     String? clinicId,
     BookingMode? mode,
     String? branchId,
-    String? specialtyId,
     bool force = false,
   }) =>
       _load(
-        key: _doctorsKey(clinicId, mode, branchId, specialtyId),
+        key: _doctorsKey(clinicId, mode, branchId),
         ttl: catalogTtl,
         force: force,
         fetch: () => _source.doctors(
           clinicId: clinicId,
           mode: mode?.apiValue,
           branchId: branchId,
-          specialtyId: specialtyId,
         ),
         parse: (data) => _list(data, BookingDoctor.fromJson),
       );
@@ -240,14 +235,8 @@ class BookingRepository {
     String? clinicId,
     BookingMode? mode,
     String? branchId,
-    String? specialtyId,
   }) =>
-      unawaited(doctors(
-        clinicId: clinicId,
-        mode: mode,
-        branchId: branchId,
-        specialtyId: specialtyId,
-      ));
+      unawaited(doctors(clinicId: clinicId, mode: mode, branchId: branchId));
 
   /// A doctor from any list already loaded: BS2b paints from it at once.
   BookingDoctor? peekDoctor(String id) {
