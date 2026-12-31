@@ -1,6 +1,3 @@
-import 'dart:async';
-
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -11,31 +8,24 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../../helpers/localized_app.dart';
 
-/// Never touches the network: every load fails, and counts itself.
-class _FailingImage extends ImageProvider<_FailingImage> {
-  int loads = 0;
+class _FakeMap extends StatefulWidget {
+  const _FakeMap({required this.onInit});
+
+  final VoidCallback onInit;
 
   @override
-  Future<_FailingImage> obtainKey(ImageConfiguration configuration) =>
-      SynchronousFuture(this);
-
-  @override
-  ImageStreamCompleter loadImage(_FailingImage key, ImageDecoderCallback _) {
-    loads++;
-    return OneFrameImageStreamCompleter(
-        Future<ImageInfo>.error(StateError('offline')));
-  }
+  State<_FakeMap> createState() => _FakeMapState();
 }
 
-/// Never finishes loading.
-class _PendingImage extends ImageProvider<_PendingImage> {
+class _FakeMapState extends State<_FakeMap> {
   @override
-  Future<_PendingImage> obtainKey(ImageConfiguration configuration) =>
-      SynchronousFuture(this);
+  void initState() {
+    super.initState();
+    widget.onInit();
+  }
 
   @override
-  ImageStreamCompleter loadImage(_PendingImage key, ImageDecoderCallback _) =>
-      OneFrameImageStreamCompleter(Completer<ImageInfo>().future);
+  Widget build(BuildContext context) => const SizedBox.expand();
 }
 
 void main() {
@@ -63,8 +53,22 @@ void main() {
   late List<(String, LaunchMode)> launched;
   setUp(() => launched = []);
 
-  final defaultImage = bookingStaticMapImage;
-  tearDown(() => bookingStaticMapImage = defaultImage);
+  // The last map asked for, and how many were built.
+  late Uri mapUri;
+  late int maps;
+  late VoidCallback mapReady;
+  late VoidCallback mapFailed;
+  final defaultView = bookingMapView;
+  setUp(() {
+    maps = 0;
+    bookingMapView = (uri, {required onReady, required onFailed}) {
+      mapUri = uri;
+      mapReady = onReady;
+      mapFailed = onFailed;
+      return _FakeMap(onInit: () => maps++);
+    };
+  });
+  tearDown(() => bookingMapView = defaultView);
 
   Future<bool> Function(Uri, LaunchMode) launcher(
           [Future<bool> Function()? answer]) =>
@@ -76,7 +80,6 @@ void main() {
   Future<void> pumpMap(
     WidgetTester tester,
     BookingBranch branch, {
-    bool staticMap = false,
     Future<bool> Function()? answer,
     TransitionBuilder? builder,
   }) async {
@@ -92,7 +95,6 @@ void main() {
                 children: [
                   BookingBranchMap(
                     branch: branch,
-                    staticMap: staticMap,
                     launcher: launcher(answer),
                   ),
                 ],
@@ -131,16 +133,60 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  test('static map is off unless BOOKING_STATIC_MAP is defined', () {
-    expect(kBookingStaticMapEnabled, isFalse);
+  testWidgets('shows the map of the branch', (tester) async {
+    await pumpMap(tester, branch);
+    expect(mapUri.scheme, 'https');
+    expect(mapUri.host, 'www.google.com');
+    expect(mapUri.queryParameters, {
+      'q': '10.7769,106.7009',
+      'z': '16',
+      'hl': 'vi',
+      'output': 'embed',
+    });
+    expect(find.byType(BookingSkeleton), findsOneWidget);
+    expect(find.text(directions), findsOneWidget);
+
+    mapReady();
+    await tester.pump();
+    expect(find.byType(BookingSkeleton), findsNothing);
+    expect(maps, 1);
+    // No error once the map is there.
+    await tester.pump(const Duration(seconds: 20));
+    expect(find.text(mapError), findsNothing);
   });
 
-  testWidgets('compact mode shows the address and the "Chỉ đường" pill',
+  testWidgets('a failed map keeps the way there; "Thử lại" reloads',
       (tester) async {
     await pumpMap(tester, branch);
-    expect(find.text(address), findsOneWidget);
-    expect(find.text(directions), findsOneWidget);
-    expect(find.byType(Image), findsNothing);
+    // The iframe says "loaded" for the error page as well.
+    mapReady();
+    mapFailed();
+    await tester.pump();
+    expect(find.text(mapError), findsOneWidget);
+
+    await tester.tap(find.text(directions));
+    await tester.pumpAndSettle();
+    expect(find.text(sheetTitle), findsOneWidget);
+    await tester.tap(find.text('Huỷ'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Thử lại'));
+    await tester.pump();
+    expect(maps, 2);
+    expect(find.text(mapError), findsNothing);
+    expect(find.byType(BookingSkeleton), findsOneWidget);
+    mapReady();
+    await tester.pump();
+    expect(find.byType(BookingSkeleton), findsNothing);
+  });
+
+  testWidgets('a map that never answers fails after 15 seconds',
+      (tester) async {
+    await pumpMap(tester, branch);
+    await tester.pump(const Duration(seconds: 14));
+    expect(find.text(mapError), findsNothing);
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text(mapError), findsOneWidget);
   });
 
   testWidgets('tapping the pill opens the sheet with the branch name',
@@ -220,73 +266,11 @@ void main() {
     await tester.pumpAndSettle();
   });
 
-  testWidgets('a branch without coordinates renders nothing in both modes',
-      (tester) async {
-    final noPoint = BookingBranch(id: 'x', name: name, address: address);
-    for (final staticMap in [false, true]) {
-      await pumpMap(tester, noPoint, staticMap: staticMap);
-      expect(find.text(address), findsNothing);
-      expect(find.text(directions), findsNothing);
-      expect(find.byType(Image), findsNothing);
-      expect(
-        tester.getSize(find.byType(BookingBranchMap)),
-        Size.zero,
-      );
-    }
-  });
-
-  group('static map', () {
-    test('URL centres one marker on the branch, zoom 15, scale 2', () {
-      final uri = bookingStaticMapUri(branch, const Size(343, 140));
-      final q = uri.queryParameters;
-      expect(uri.scheme, 'https');
-      expect(uri.host, 'maps.googleapis.com');
-      expect(uri.path, '/maps/api/staticmap');
-      expect(q['center'], '10.7769,106.7009');
-      expect(q['markers'], '10.7769,106.7009');
-      expect(q['zoom'], '15');
-      expect(q['scale'], '2');
-      expect(q['size'], '343x140');
-      expect(q['key']?.isNotEmpty, isTrue);
-    });
-
-    test('URL caps each side at 640', () {
-      final uri = bookingStaticMapUri(branch, const Size(1024.4, 900));
-      expect(uri.queryParameters['size'], '640x640');
-    });
-
-    testWidgets('sizes the URL from the layout width and shows a skeleton',
-        (tester) async {
-      tester.view.physicalSize = const Size(400, 800);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
-      final asked = <Uri>[];
-      bookingStaticMapImage = (uri) {
-        asked.add(uri);
-        return _PendingImage();
-      };
-      await pumpMap(tester, branch, staticMap: true);
-      expect(asked.last.queryParameters['size'], '368x140');
-      expect(asked.last.queryParameters['center'], '10.7769,106.7009');
-      expect(find.text(mapError), findsNothing);
-      expect(find.byType(BookingSkeleton), findsOneWidget);
-    });
-
-    testWidgets('a failed map shows the error box; "Thử lại" reloads',
-        (tester) async {
-      final image = _FailingImage();
-      bookingStaticMapImage = (_) => image;
-      await pumpMap(tester, branch, staticMap: true);
-      expect(find.text(mapError), findsOneWidget);
-      expect(find.text(directions), findsNothing);
-      expect(image.loads, 1);
-
-      await tester.tap(find.text('Thử lại'));
-      await tester.pumpAndSettle();
-      expect(image.loads, 2);
-      expect(find.text(mapError), findsOneWidget);
-      expect(launched, isEmpty);
-    });
+  testWidgets('a branch without coordinates renders nothing', (tester) async {
+    await pumpMap(tester, BookingBranch(id: 'x', name: name, address: address));
+    expect(maps, 0);
+    expect(find.text(directions), findsNothing);
+    expect(tester.getSize(find.byType(BookingBranchMap)), Size.zero);
   });
 
   group('fits 320x568 at text scale 1.5', () {
@@ -302,7 +286,7 @@ void main() {
       addTearDown(tester.view.reset);
     }
 
-    testWidgets('compact block and sheet', (tester) async {
+    testWidgets('map and sheet', (tester) async {
       smallScreen(tester);
       final long = BookingBranch(
         id: 'l',
@@ -318,8 +302,7 @@ void main() {
           body: Padding(
             padding: const EdgeInsets.all(16),
             child: Column(children: [
-              BookingBranchMap(
-                  branch: long, staticMap: false, launcher: launcher()),
+              BookingBranchMap(branch: long, launcher: launcher()),
             ]),
           ),
         ),
@@ -337,10 +320,11 @@ void main() {
       expect(find.text(sheetTitle), findsNothing);
     });
 
-    testWidgets('static error box', (tester) async {
+    testWidgets('error box', (tester) async {
       smallScreen(tester);
-      bookingStaticMapImage = (_) => _FailingImage();
-      await pumpMap(tester, branch, staticMap: true, builder: scaled);
+      await pumpMap(tester, branch, builder: scaled);
+      mapFailed();
+      await tester.pump();
       expect(tester.takeException(), isNull);
       expect(find.text(mapError), findsOneWidget);
     });

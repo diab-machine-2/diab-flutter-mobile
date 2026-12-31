@@ -112,8 +112,7 @@ class BookingPlaceRow extends StatelessWidget {
       label: label,
       title: branch?.name ?? clinicName ?? '',
       titleColor: R.color.accentColor,
-      // The compact map block writes the address itself.
-      lines: [if (!map || kBookingStaticMapEnabled) branch?.address ?? ''],
+      lines: [branch?.address ?? ''],
       below: map ? BookingBranchMap(branch: branch) : null,
     );
   }

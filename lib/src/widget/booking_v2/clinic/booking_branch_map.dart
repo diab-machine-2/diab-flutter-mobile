@@ -1,213 +1,223 @@
+import 'dart:async';
+import 'dart:convert';
+
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:medical/res/R.dart';
 import 'package:medical/res/text_styles_extension.dart';
 import 'package:medical/src/model/response/booking/booking_catalog.dart';
-import 'package:medical/src/utils/const.dart';
 import 'package:medical/src/widget/booking_v2/common/booking_skeleton.dart';
 import 'package:medical/src/widget/booking_v2/common/booking_support_sheet.dart';
 import 'package:medical/src/widget/helper/show_message.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-/// Whether the selected branch shows a Google Static Maps picture (HF2b
-/// option a, product question 7: no map SDK).
-///
-/// Off by default: every key the app ships currently gets HTTP 403 from the
-/// Static Maps API (billing is not enabled on the Cloud project), so the
-/// picture would always show the 2e error box. Until that is fixed the row
-/// shows a compact address block with "Chỉ đường" instead. Turn it on with
-/// `--dart-define=BOOKING_STATIC_MAP=true`.
-const bool kBookingStaticMapEnabled =
-    bool.fromEnvironment('BOOKING_STATIC_MAP');
-
 const double _mapHeight = 140;
 
-/// Google Static Maps refuses sides above 640 (before `scale`).
-const int _staticMapMaxSide = 640;
+/// Without an answer from the map page by then, the map counts as failed.
+const Duration _mapTimeout = Duration(seconds: 15);
+
+/// The app's site: Google Maps only draws inside a page of a real origin.
+const String _mapPageOrigin = 'https://diab.com.vn';
 
 Future<bool> _launch(Uri uri, LaunchMode mode) => launchUrl(uri, mode: mode);
 
-/// Builds the picture of [bookingStaticMapUri]. Tests swap it to stay off
-/// the network.
+/// Google's embedded map with its marker on [branch] (drawn a few seconds
+/// after the map). Needs no API key and costs nothing.
 @visibleForTesting
-ImageProvider Function(Uri uri) bookingStaticMapImage =
-    (uri) => NetworkImage(uri.toString());
+Uri bookingMapEmbedUri(BookingBranch branch, String language) =>
+    Uri.https('www.google.com', '/maps', {
+      'q': '${branch.latitude},${branch.longitude}',
+      'z': '16',
+      'hl': language,
+      'output': 'embed',
+    });
 
-// TODO(Q7): confirm which key, and enable billing + Static Maps API
-String _staticMapKey() => Const.PLACE_KEY;
+typedef BookingMapViewBuilder = Widget Function(
+  Uri uri, {
+  required VoidCallback onReady,
+  required VoidCallback onFailed,
+});
 
-/// Static Maps picture of [branch], centred on it with one marker, for a box
-/// of [size] logical pixels (each side capped at 640, drawn at scale 2).
-/// Contains the API key: never log it.
+/// Builds the web view of [bookingMapEmbedUri]. Tests swap it: they have no
+/// web view.
 @visibleForTesting
-Uri bookingStaticMapUri(BookingBranch branch, Size size) {
-  final point = '${branch.latitude},${branch.longitude}';
-  int side(double v) => v.round().clamp(1, _staticMapMaxSide);
-  return Uri.https('maps.googleapis.com', '/maps/api/staticmap', {
-    'center': point,
-    'zoom': '15',
-    'size': '${side(size.width)}x${side(size.height)}',
-    'scale': '2',
-    'markers': point,
-    'key': _staticMapKey(),
+BookingMapViewBuilder bookingMapView = _mapWebView;
+
+Widget _mapWebView(
+  Uri uri, {
+  required VoidCallback onReady,
+  required VoidCallback onFailed,
+}) =>
+    InAppWebView(
+      initialData: InAppWebViewInitialData(
+        data: _mapPage(uri),
+        baseUrl: WebUri(_mapPageOrigin),
+      ),
+      initialSettings: InAppWebViewSettings(
+        transparentBackground: true,
+        supportZoom: false,
+        disableHorizontalScroll: true,
+        disableVerticalScroll: true,
+      ),
+      onWebViewCreated: (controller) => controller.addJavaScriptHandler(
+        handlerName: 'mapReady',
+        callback: (_) => onReady(),
+      ),
+      onReceivedError: (_, request, __) {
+        // Only the map itself: a missing icon or tile is not a failed map.
+        if (request.url.path.startsWith('/maps')) onFailed();
+      },
+    );
+
+/// Google refuses to draw the embedded map outside an iframe.
+String _mapPage(Uri uri) => '''
+<!DOCTYPE html>
+<html>
+<head>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; }
+  iframe { border: 0; width: 100%; height: 100%; display: block; }
+</style>
+</head>
+<body>
+<script>
+  var loaded = false, bridge = false;
+  function tell() {
+    if (loaded && bridge) window.flutter_inappwebview.callHandler('mapReady');
+  }
+  window.addEventListener('flutterInAppWebViewPlatformReady', function () {
+    bridge = true;
+    tell();
   });
-}
+</script>
+<iframe src="${const HtmlEscape().convert(uri.toString())}" onload="loaded = true; tell()"></iframe>
+</body>
+</html>
+''';
 
-/// HF2b: the map inside the selected branch row. Tapping it, or its
-/// "Chỉ đường" pill, opens [showBookingMapAppsSheet]; there is no in-app
-/// route. A failed map (2e) only shows an error box: it never blocks picking
-/// the branch. A branch without coordinates shows nothing.
+/// HF2b: the map inside the selected branch row.
+/// View only: just the "Chỉ đường" pill reacts, it opens
+/// [showBookingMapAppsSheet]; there is no in-app route. A failed map (2e)
+/// keeps the pill and never blocks picking the branch. A branch without
+/// coordinates shows nothing.
 class BookingBranchMap extends StatelessWidget {
-  BookingBranchMap({
-    super.key,
-    required this.branch,
-    bool? staticMap,
-    this.launcher,
-  }) : staticMap = staticMap ?? kBookingStaticMapEnabled;
+  const BookingBranchMap({super.key, required this.branch, this.launcher});
 
   final BookingBranch branch;
-  final bool staticMap;
   final BookingLinkLauncher? launcher;
-
-  void _openSheet(BuildContext context) =>
-      showBookingMapAppsSheet(context, branch: branch, launcher: launcher);
 
   @override
   Widget build(BuildContext context) {
     if (!branch.hasLocation) return const SizedBox.shrink();
-    if (staticMap) {
-      return _StaticBranchMap(
-          branch: branch, onOpen: () => _openSheet(context));
-    }
-    return _CompactBranchMap(branch: branch, onOpen: () => _openSheet(context));
-  }
-}
-
-class _CompactBranchMap extends StatelessWidget {
-  const _CompactBranchMap({required this.branch, required this.onOpen});
-
-  final BookingBranch branch;
-  final VoidCallback onOpen;
-
-  @override
-  Widget build(BuildContext context) {
-    final address = branch.address?.trim() ?? '';
-    // The branch row hides its address when this block shows: never empty.
-    final label = address.isNotEmpty ? address : (branch.name ?? '');
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: R.color.neutralBg1,
-        borderRadius: BorderRadius.circular(12),
+    final uri = bookingMapEmbedUri(branch, context.locale.languageCode);
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(12),
+      child: SizedBox(
+        height: _mapHeight,
+        child: _EmbeddedMap(
+          key: ValueKey(uri),
+          uri: uri,
+          onDirections: () => showBookingMapAppsSheet(context,
+              branch: branch, launcher: launcher),
+        ),
       ),
-      child: LayoutBuilder(builder: (context, constraints) {
-        final place = Row(
-          children: [
-            Icon(Icons.location_on_outlined,
-                size: 20, color: R.color.mainColor),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                label,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: R.style.normalTextStyle.neutral3,
-              ),
-            ),
-          ],
-        );
-        final pill = _DirectionsPill(onTap: onOpen, outlined: true);
-        // Inside a branch card on a small phone, or with large text, the
-        // pill does not fit beside the address: it goes below it.
-        final narrow = constraints.maxWidth <
-            240 * MediaQuery.textScalerOf(context).scale(1);
-        if (narrow) {
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [place, const SizedBox(height: 8), pill],
-          );
-        }
-        return Row(
-          children: [
-            Expanded(child: place),
-            const SizedBox(width: 8),
-            pill,
-          ],
-        );
-      }),
     );
   }
 }
 
-class _StaticBranchMap extends StatefulWidget {
-  const _StaticBranchMap({required this.branch, required this.onOpen});
+class _EmbeddedMap extends StatefulWidget {
+  const _EmbeddedMap({
+    super.key,
+    required this.uri,
+    required this.onDirections,
+  });
 
-  final BookingBranch branch;
-  final VoidCallback onOpen;
+  final Uri uri;
+  final VoidCallback onDirections;
 
   @override
-  State<_StaticBranchMap> createState() => _StaticBranchMapState();
+  State<_EmbeddedMap> createState() => _EmbeddedMapState();
 }
 
-class _StaticBranchMapState extends State<_StaticBranchMap> {
+class _EmbeddedMapState extends State<_EmbeddedMap> {
   int _attempt = 0;
-  ImageProvider? _image;
+  bool _ready = false;
+  bool _failed = false;
+  Timer? _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    _startTimer();
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  void _startTimer() => _timer = Timer(_mapTimeout, _onFailed);
+
+  void _onReady() {
+    if (!mounted || _failed) return;
+    _timer?.cancel();
+    setState(() => _ready = true);
+  }
+
+  // Also after _onReady: the iframe reports "loaded" for an error page too.
+  void _onFailed() {
+    if (!mounted || _failed) return;
+    _timer?.cancel();
+    setState(() => _failed = true);
+  }
 
   void _retry() {
-    _image?.evict();
-    setState(() => _attempt++);
+    setState(() {
+      _attempt++;
+      _ready = _failed = false;
+    });
+    _startTimer();
   }
 
   @override
   Widget build(BuildContext context) {
-    final radius = BorderRadius.circular(12);
-    return SizedBox(
-      height: _mapHeight,
-      child: LayoutBuilder(builder: (context, constraints) {
-        final image = _image = bookingStaticMapImage(bookingStaticMapUri(
-          widget.branch,
-          Size(constraints.maxWidth, _mapHeight),
-        ));
-        return ClipRRect(
-          borderRadius: radius,
-          child: Image(
-            key: ValueKey(_attempt),
-            image: image,
-            width: double.infinity,
-            height: _mapHeight,
-            fit: BoxFit.cover,
-            excludeFromSemantics: true,
-            frameBuilder: (context, child, frame, sync) {
-              if (frame == null && !sync) {
-                return const BookingSkeleton(height: _mapHeight, radius: 12);
-              }
-              return Stack(
-                fit: StackFit.expand,
-                children: [
-                  // View only (2b notes): just the pill opens the sheet.
-                  child,
-                  Positioned(
-                    right: 10,
-                    bottom: 10,
-                    child: _DirectionsPill(onTap: widget.onOpen),
-                  ),
-                ],
-              );
-            },
-            errorBuilder: (context, _, __) => _MapErrorBox(onRetry: _retry),
+    if (_failed) {
+      return _MapErrorBox(onRetry: _retry, onDirections: widget.onDirections);
+    }
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        ExcludeSemantics(
+          child: IgnorePointer(
+            child: KeyedSubtree(
+              key: ValueKey(_attempt),
+              child: bookingMapView(widget.uri,
+                  onReady: _onReady, onFailed: _onFailed),
+            ),
           ),
-        );
-      }),
+        ),
+        if (!_ready) const BookingSkeleton(height: _mapHeight, radius: 12),
+        Positioned(
+          right: 10,
+          // Above Google's copyright line, which has to stay readable.
+          bottom: 10,
+          child: _DirectionsPill(onTap: widget.onDirections),
+        ),
+      ],
     );
   }
 }
 
-/// 2e: the map did not load. The branch list above keeps working.
+/// 2e: the map did not load. The branch list and the way there keep working.
 class _MapErrorBox extends StatelessWidget {
-  const _MapErrorBox({required this.onRetry});
+  const _MapErrorBox({required this.onRetry, required this.onDirections});
 
   final VoidCallback onRetry;
+  final VoidCallback onDirections;
 
   @override
   Widget build(BuildContext context) {
@@ -228,10 +238,17 @@ class _MapErrorBox extends StatelessWidget {
               style: R.style.normalTextStyle.neutral3,
             ),
             const SizedBox(height: 8),
-            _Pill(
-              label: R.string.retry.tr(),
-              onTap: onRetry,
-              outlined: true,
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _Pill(
+                  label: R.string.retry.tr(),
+                  onTap: onRetry,
+                  outlined: true,
+                ),
+                const SizedBox(width: 8),
+                _DirectionsPill(onTap: onDirections, outlined: true),
+              ],
             ),
           ],
         ),

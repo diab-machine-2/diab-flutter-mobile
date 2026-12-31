@@ -535,8 +535,7 @@ class _BranchRow extends StatelessWidget {
     final grey = R.color.color0xff5E6566;
     final distance = item.distanceKm;
     final showsMap = selected && branch.hasLocation;
-    // The map block below repeats the address in full.
-    final address = showsMap ? '' : (branch.address ?? '').trim();
+    final address = (branch.address ?? '').trim();
     final reason = enabled
         ? null
         : branch.isTemporarilyClosed

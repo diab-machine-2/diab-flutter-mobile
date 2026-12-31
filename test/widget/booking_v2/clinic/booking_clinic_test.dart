@@ -259,7 +259,7 @@ void main() {
     Future<void> tap(WidgetTester tester, String text) async {
       // Cards below an open branch list are not built until scrolled to.
       if (find.text(text).evaluate().isEmpty) {
-        await tester.scrollUntilVisible(find.text(text).first, 200,
+        await tester.scrollUntilVisible(find.text(text), 200,
             scrollable: find.byType(Scrollable).first);
       }
       await tester.ensureVisible(find.text(text).first);

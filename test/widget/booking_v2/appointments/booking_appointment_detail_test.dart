@@ -110,9 +110,8 @@ void main() {
       tester,
       home: Builder(
         builder: (context) => TextButton(
-          onPressed: () => Navigator.of(context).push(bookingAppointmentRoute(
-              id ?? booked.id,
-              repository: repository)),
+          onPressed: () => Navigator.of(context).push(
+              bookingAppointmentRoute(id ?? booked.id, repository: repository)),
           child: const Text('host'),
         ),
       ),
@@ -130,6 +129,10 @@ void main() {
       tester.widget<BookingButton>(button(label)).onPressed != null;
 
   testWidgets('9: a confirmed visit at the clinic', (tester) async {
+    // Tall enough to build the rows below the map.
+    tester.view.physicalSize =
+        const Size(800, 1200) * tester.view.devicePixelRatio;
+    addTearDown(tester.view.reset);
     await open(tester);
     for (final text in [
       '13:30 – 14:00',
@@ -301,8 +304,7 @@ void main() {
     });
 
     testWidgets('lights up by itself near the visit', (tester) async {
-      String at(Duration d) =>
-          DateTime.now().toUtc().add(d).toIso8601String();
+      String at(Duration d) => DateTime.now().toUtc().add(d).toIso8601String();
       await open(tester, online: true, patch: {
         ...confirmed,
         'startAt': at(const Duration(minutes: 10)),
@@ -340,8 +342,12 @@ void main() {
     for (final (status, label, notice, action) in [
       ('IN_PROGRESS', 'Đang khám', 'Bạn đang trong lượt khám', null),
       ('COMPLETED', 'Đã khám', 'Lượt khám đã hoàn tất', 'Đặt lịch mới'),
-      ('NO_SHOW', 'Đã bỏ lỡ', 'Bạn chưa đến khám theo lịch này',
-          'Đặt lịch mới'),
+      (
+        'NO_SHOW',
+        'Đã bỏ lỡ',
+        'Bạn chưa đến khám theo lịch này',
+        'Đặt lịch mới'
+      ),
     ]) {
       await tester.pumpWidget(const SizedBox());
       await open(tester, patch: {
@@ -379,10 +385,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Huỷ lịch hẹn?'), findsOneWidget);
     bool ready() =>
-        tester
-            .widgetList<BookingButton>(button('Huỷ lịch'))
-            .last
-            .onPressed !=
+        tester.widgetList<BookingButton>(button('Huỷ lịch')).last.onPressed !=
         null;
     expect(ready(), isFalse);
     await tester.enterText(find.byType(TextField), '   ');
@@ -476,8 +479,7 @@ void main() {
     await tester.pump(const Duration(seconds: 5));
   });
 
-  testWidgets('9c: the time was taken meanwhile, pick another',
-      (tester) async {
+  testWidgets('9c: the time was taken meanwhile, pick another', (tester) async {
     await open(tester);
     await tester.tap(button('Đổi lịch'));
     await tester.pumpAndSettle();
@@ -570,8 +572,7 @@ void main() {
     await open(tester);
     await tester.tap(find.text('Thêm vào lịch'));
     await tester.pump();
-    expect(added!.startDate.toUtc(),
-        DateTime.parse(booked.startAt!).toUtc());
+    expect(added!.startDate.toUtc(), DateTime.parse(booked.startAt!).toUtc());
     expect(added!.endDate.difference(added!.startDate),
         const Duration(minutes: 30));
     expect(added!.location, contains(booked.branch!.name!));
