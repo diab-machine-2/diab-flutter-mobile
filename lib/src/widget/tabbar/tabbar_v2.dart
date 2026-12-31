@@ -465,6 +465,10 @@ class _TabbarControllerState extends State<TabbarController>
     if (notifyName == Const.NAVIGATE_TO_PROFILE_TAB) {
       _jumpTo(TabBarType.home.index);
     }
+    if (notifyName == Const.NAVIGATE_HOME_TAB && !isHomeTabActive()) {
+      _jumpTo(TabBarType.home.index);
+      _bottomTabbarKey.currentState?.setPage(TabBarType.home.index);
+    }
     if (notifyName == Const.NAVIGATE_TO_CHAT_TAB) {
       Navigator.of(context).popUntil((route) =>
           route.isFirst || route.settings.name == NavigatorName.tabbar);

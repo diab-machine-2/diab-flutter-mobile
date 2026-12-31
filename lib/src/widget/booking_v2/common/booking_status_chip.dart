@@ -9,8 +9,9 @@ extension BookingAppointmentStatusStyle on BookingAppointmentStatus {
   /// doc asks. It has no English yet, so other languages (and a missing
   /// label) use the app's strings. Empty for an unknown status without one.
   ///
-  /// [BookingAppointmentStatus.waitingDoctor] keeps the design's "Chờ xác nhận"
-  /// (DS1) even though the server says "Chờ xếp bác sĩ".
+  /// [BookingAppointmentStatus.waitingDoctor] is a confirmed visit whose doctor
+  /// DiaB still picks: "Đã xác nhận" as on the portal (ID-61), whatever the
+  /// server's label says.
   String label({String? serverLabel, required String languageCode}) {
     final fromServer = serverLabel?.trim() ?? '';
     if (languageCode == 'vi' &&
@@ -24,10 +25,11 @@ extension BookingAppointmentStatusStyle on BookingAppointmentStatus {
   String? get _localLabel => switch (this) {
         BookingAppointmentStatus.waitingPayment =>
           R.string.booking_status_waiting_payment.tr(),
-        BookingAppointmentStatus.waitingConfirm ||
-        BookingAppointmentStatus.waitingDoctor =>
+        BookingAppointmentStatus.waitingConfirm =>
           R.string.booking_status_waiting_confirm.tr(),
-        BookingAppointmentStatus.confirmed => R.string.confirmed.tr(),
+        BookingAppointmentStatus.waitingDoctor ||
+        BookingAppointmentStatus.confirmed =>
+          R.string.confirmed.tr(),
         BookingAppointmentStatus.inProgress =>
           R.string.booking_status_in_progress.tr(),
         BookingAppointmentStatus.completed =>
@@ -43,10 +45,11 @@ extension BookingAppointmentStatusStyle on BookingAppointmentStatus {
 
   Color get textColor => switch (this) {
         BookingAppointmentStatus.inProgress => R.color.color0xff004ED5,
-        BookingAppointmentStatus.confirmed => R.color.bookingStatusSuccessText,
+        BookingAppointmentStatus.waitingDoctor ||
+        BookingAppointmentStatus.confirmed =>
+          R.color.bookingStatusSuccessText,
         BookingAppointmentStatus.waitingPayment ||
-        BookingAppointmentStatus.waitingConfirm ||
-        BookingAppointmentStatus.waitingDoctor =>
+        BookingAppointmentStatus.waitingConfirm =>
           R.color.color0xff95682E,
         BookingAppointmentStatus.noShow => R.color.attentionText,
         BookingAppointmentStatus.completed ||
@@ -59,10 +62,11 @@ extension BookingAppointmentStatusStyle on BookingAppointmentStatus {
 
   Color get backgroundColor => switch (this) {
         BookingAppointmentStatus.inProgress => R.color.bookingStatusInfoBg,
-        BookingAppointmentStatus.confirmed => R.color.bookingStatusSuccessBg,
+        BookingAppointmentStatus.waitingDoctor ||
+        BookingAppointmentStatus.confirmed =>
+          R.color.bookingStatusSuccessBg,
         BookingAppointmentStatus.waitingPayment ||
-        BookingAppointmentStatus.waitingConfirm ||
-        BookingAppointmentStatus.waitingDoctor =>
+        BookingAppointmentStatus.waitingConfirm =>
           R.color.bookingStatusWarningBg,
         BookingAppointmentStatus.noShow => R.color.color0xffFDE9E9,
         BookingAppointmentStatus.completed ||

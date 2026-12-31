@@ -2,12 +2,15 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_observer/Observable.dart';
+import 'package:flutter_observer/Observer.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:medical/src/model/request/booking/booking_requests.dart';
 import 'package:medical/src/model/response/booking/booking_catalog.dart';
 import 'package:medical/src/repo/booking/booking_disk_cache.dart';
 import 'package:medical/src/repo/booking/booking_mock_source.dart';
 import 'package:medical/src/repo/booking/booking_repository.dart';
+import 'package:medical/src/utils/const.dart';
 import 'package:medical/src/widget/booking_v2/appointments/booking_appointment_detail_page.dart';
 import 'package:medical/src/widget/booking_v2/common/booking_button.dart';
 import 'package:medical/src/widget/booking_v2/flow/booking_flow_cubit.dart';
@@ -60,6 +63,14 @@ class _Gateway implements BookingPaymentGateway {
     await closed?.future;
     return BookingGatewayReturn.cancelled;
   }
+}
+
+class _Notices implements Observer {
+  final names = <String?>[];
+
+  @override
+  void update(Observable observable, String? notifyName, Map? map) =>
+      names.add(notifyName);
 }
 
 void main() {
@@ -215,10 +226,15 @@ void main() {
     expect(find.text('Đặt lịch\nthành công'), findsOneWidget);
     expect(find.textContaining('Đặt lúc '), findsOneWidget);
 
+    // ID-62: the tab bar is told to show the home tab.
+    final notices = _Notices();
+    Observable.instance.addObserver(notices);
+    addTearDown(() => Observable.instance.removeObserver(notices));
     await tester.tap(find.text('Về trang chủ'));
     await tester.pumpAndSettle();
     expect(find.text('host'), findsOneWidget);
     expect(find.byType(BookingReviewPage), findsNothing);
+    expect(notices.names, [Const.NAVIGATE_HOME_TAB]);
   });
 
   testWidgets('HF6 "Xem lịch hẹn" opens the detail in place of the flow',

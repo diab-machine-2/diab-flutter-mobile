@@ -319,6 +319,8 @@ void main() {
           mode: BookingMode.online, clinic: clinic, flow: online);
       expect(s.steps, online.orderedSteps);
       expect(s.stepAfter(BookingStep.need), BookingStep.doctor);
+      // ID-60: "Sửa" on HF5 opens HF2 even so.
+      expect(s.stepAfter(BookingStep.clinic), BookingStep.doctor);
     });
 
     test('no clinic settled (several clinics): the user picks on HF2', () {

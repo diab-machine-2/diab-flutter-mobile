@@ -1,10 +1,12 @@
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_observer/Observable.dart';
 import 'package:medical/res/R.dart';
 import 'package:medical/src/model/response/booking/booking_appointment.dart';
 import 'package:medical/src/model/response/booking/booking_catalog.dart';
 import 'package:medical/src/repo/booking/booking_repository.dart';
+import 'package:medical/src/utils/const.dart';
 import 'package:medical/src/utils/navigator_name.dart';
 import 'package:medical/src/widget/base/custom_appbar.dart';
 
@@ -304,10 +306,14 @@ Future<void> finishBooking(
   }
 }
 
-/// Closes the flow and everything between it and the home screen.
-void goHomeFromBooking(BuildContext context) =>
-    Navigator.of(context, rootNavigator: true).popUntil(
-        (route) => route.isFirst || route.settings.name == NavigatorName.tabbar);
+/// Closes the flow and everything between it and the tab bar, then shows the
+/// home tab, whichever tab the flow was opened from (ID-62).
+void goHomeFromBooking(BuildContext context) {
+  Navigator.of(context, rootNavigator: true).popUntil(
+      (route) => route.isFirst || route.settings.name == NavigatorName.tabbar);
+  Observable.instance
+      .notifyObservers([], notifyName: Const.NAVIGATE_HOME_TAB);
+}
 
 /// 3d "Khám tại phòng khám": the same need in the offline flow, from the
 /// screen after the need ([BookingFlowCubit.switchModeKeepingNeed]). Moves at

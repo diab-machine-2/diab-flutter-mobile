@@ -189,12 +189,14 @@ class BookingFlowState extends Equatable {
   /// The next screen after [current], or null at the end. Skips steps that
   /// are not screens (`location`, `branch`: both live on HF2) and steps the
   /// entry point already answered. HF2 asks with `clinic`; when the server
-  /// skipped that step, HF2 was the branch pick.
+  /// skipped that step, HF2 was the branch pick or, opened by "Sửa", comes
+  /// right after the need (ID-60).
   BookingStep? stepAfter(BookingStep current) {
     final list = steps;
     var at = list.indexOf(current);
     if (at < 0 && current == BookingStep.clinic) {
       at = list.indexOf(BookingStep.branch);
+      if (at < 0) at = list.indexOf(BookingStep.need);
     }
     if (at < 0) return null;
     for (var i = at + 1; i < list.length; i++) {
